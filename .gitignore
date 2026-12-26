@@ -1,0 +1,7 @@
+*.log
+*.swp
+.env*
+*.described.json
+zabbix-describer.api.json
+.DS_Store
+Thumbs.db

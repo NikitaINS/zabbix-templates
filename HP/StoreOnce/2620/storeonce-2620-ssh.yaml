@@ -1,0 +1,2696 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 42f6d7065785401ea0e32525aa1b8513
+    name: Templates/Community/2620
+  templates:
+  - uuid: 5f00e1ff0837435eaef597bfb8e143b2
+    template: DEV HP StoreOnce 2620 by SSH
+    name: DEV HP StoreOnce 2620 by SSH
+    description: 'Назначение шаблона:
+
+      Мониторинг аппаратной части СХД HPE StoreOnce 2620 через HPE iLO по SSH. Шаблон выполняет только read-only команды `show` и собирает серверный
+      узел: модель, серийный номер, прошивку, процессоры, память, слоты, порядок загрузки, вентиляторы, датчики температуры и напряжения, сетевые
+      MAC-адреса, LED, VSP, журнал IML и журнал событий iLO. Формирует события о недоступности iLO, ошибках разбора, перегреве, отказах вентиляторов
+      и датчиков, новых критических записях IML.
+
+
+      Шаблон предназначен только для аппаратной части серверного узла 2620. Логические метрики StoreOnce — ёмкость, дедупликация, service set''ы,
+      NAS/Catalyst, репликация, диски RAID, LUN и производительность — через iLO недоступны. Причины и рекомендуемые источники описаны в README.md.
+
+
+      Требования шаблона:
+
+      На хосте Zabbix создаётся SSH-интерфейс к management-интерфейсу iLO; IP и порт задаются макросами {$ILO.IP} и {$ILO.PORT}. Учётная запись
+      {$ILO.USER}/{$ILO.PASSWORD} должна иметь права Operator или Administrator и допускать неинтерактивное выполнение `show`. Шаблон ничего не
+      меняет на устройстве. Для iLO 3 и старше опция `-all` может называться `-a` — при необходимости измените params мастер-элементов.'
+    groups:
+    - name: Templates/Community/2620
+    items:
+    - uuid: 60ed610d7afa4d73ab02543763f09b8b
+      name: 'iLO: System: All targets (master)'
+      type: SSH
+      key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      delay: '{$ILO.SYSTEM.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: show -all {$ILO.ROOT}
+      username: '{$ILO.USER}'
+      password: '{$ILO.PASSWORD}'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction iloClean(v) {\n    return String(v)\n        .replace(/\\r/g, '')\n        .replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '')\n  \
+          \      .replace(/\\x1b./g, '')\n        .replace(/\\x08/g, '');\n}\nfunction iloBlocks(value) {\n    var lines = iloClean(value).split('\\\
+          n');\n    var nodes = [], stack = [], root = null, owner = null, lastProp = null;\n    for (var i = 0; i < lines.length; i++) {\n  \
+          \      var m = lines[i].match(/^([ \\t]*)(.*)$/);\n        var indent = m[1].length;\n        var s = m[2].replace(/\\s+$/, '');\n \
+          \       if (s === '') { continue; }\n\n        if (!root) {\n            var rm = s.match(/^(\\/[A-Za-z0-9_.\\/-]+)$/);\n          \
+          \  if (rm) {\n                root = {path: rm[1], indent: indent, props: {}, targets: [], parent: ''};\n                nodes.push(root);\n\
+          \                stack.push(root);\n                owner = root;\n            }\n            continue;\n        }\n\n        // Групповой\
+          \ вывод `show -all .../cpu*` может содержать несколько\n        // корневых целей (cpu1, cpu2, memory1, ...). Каждая начинается с\n\
+          \        // пути в нулевой колонке — считаем её новым корнем.\n        if (indent === 0) {\n            var nr = s.match(/^(\\/[A-Za-z0-9_.\\\
+          /-]+)$/);\n            if (nr) {\n                root = {path: nr[1], indent: indent, props: {}, targets: [], parent: ''};\n      \
+          \          nodes.push(root);\n                stack = [root];\n                owner = root;\n                lastProp = null;\n   \
+          \             continue;\n            }\n        }\n\n        if (s === 'Verbs') {\n            while (stack.length > 1 && stack[stack.length\
+          \ - 1].indent >= indent - 2) { stack.pop(); }\n            owner = null;\n            lastProp = null;\n            continue;\n    \
+          \    }\n        if (s === 'Properties' || s === 'Targets') {\n            var oi = indent - 2;\n            owner = null;\n        \
+          \    for (var j = stack.length - 1; j >= 0; j--) {\n                if (stack[j].indent === oi) { owner = stack[j]; break; }\n     \
+          \       }\n            lastProp = null;\n            continue;\n        }\n        if (s.indexOf('=') >= 0) {\n            if (owner)\
+          \ {\n                var pm = s.match(/^([A-Za-z0-9_]+)\\s*=\\s*(.*)$/);\n                if (pm) {\n                    owner.props[pm[1]]\
+          \ = pm[2];\n                    lastProp = {owner: owner, key: pm[1], indent: indent, trailing: /\\s$/.test(m[2])};\n              \
+          \  }\n            }\n            continue;\n        }\n        // iLO wraps long property values onto deeper-indented lines without\
+          \ '='.\n        if (lastProp && indent > lastProp.indent && s.charAt(0) !== '/' &&\n            s !== 'Properties' && s !== 'Targets'\
+          \ && s !== 'Verbs') {\n            var old = String(lastProp.owner.props[lastProp.key] || '');\n            var sep = ' ';\n       \
+          \     if (!lastProp.trailing && (/^[.,;:)\\]\\}]/.test(s) || /[a-z]$/.test(old) && /^[a-z]/.test(s) ||\n                /[-\\/]$/.test(old)))\
+          \ {\n                sep = '';\n            }\n            lastProp.owner.props[lastProp.key] = (old + sep + s).replace(/\\s+/g, ' ').replace(/^\\\
+          s+|\\s+$/g, '');\n            lastProp.trailing = /\\s$/.test(m[2]);\n            continue;\n        }\n        if (!/^[A-Za-z0-9_.-]+$/.test(s))\
+          \ { continue; }\n\n        while (stack.length > 1 && stack[stack.length - 1].indent >= indent) { stack.pop(); }\n        var parent\
+          \ = stack.length ? stack[stack.length - 1] : root;\n        var node = {path: parent.path + '/' + s, indent: indent, props: {}, targets:\
+          \ [], parent: parent.path};\n        parent.targets.push(s);\n        nodes.push(node);\n        stack.push(node);\n        owner =\
+          \ null;\n        lastProp = null;\n    }\n    return nodes;\n}\nfunction iloIdx(path) {\n    return String(path).replace(/[^A-Za-z0-9_.-]/g,\
+          \ '_').replace(/^_+/, '');\n}\nfunction iloName(path) {\n    var p = String(path).split('/');\n    return p.length ? p[p.length - 1]\
+          \ : String(path);\n}\nfunction iloParent(path) {\n    var p = String(path).split('/');\n    p.pop();\n    return p.join('/') || '/';\n\
+          }\nfunction iloLabel(b) {\n    var dev = typeof b.props.DeviceID === 'undefined' ? '' : String(b.props.DeviceID).replace(/^\\s+|\\s+$/g,\
+          \ '');\n    var el = typeof b.props.ElementName === 'undefined' ? '' : String(b.props.ElementName).replace(/^\\s+|\\s+$/g, '');\n  \
+          \  var loc = typeof b.props.location === 'undefined' ? '' : String(b.props.location).replace(/^\\s+|\\s+$/g, '');\n    if (dev && el\
+          \ && dev.toLowerCase() !== el.toLowerCase()) { return (el + '/' + dev).replace(/\\s+/g, ' '); }\n    if (dev) { return dev.replace(/\\\
+          s+/g, ' '); }\n    if (el) { return el.replace(/\\s+/g, ' '); }\n    if (loc) { return (iloName(b.path) + '/' + loc).replace(/\\s+/g,\
+          \ ' '); }\n    return iloName(b.path);\n}\n\nvar blocks = iloBlocks(value);\nvar out = [];\nfor (var i = 0; i < blocks.length; i++)\
+          \ {\n    var b = blocks[i];\n    out.push({\n        path: b.path,\n        name: iloName(b.path),\n        label: iloLabel(b),\n  \
+          \      idx: iloIdx(b.path),\n        parent: iloParent(b.path),\n        props: b.props\n    });\n}\nreturn JSON.stringify(out);\n"
+      description: 'Вывод read-only команды `show -all {$ILO.ROOT}`: полное дерево серверного узла StoreOnce 2620 — прошивка, источники загрузки,
+        процессоры, память, слоты, вентиляторы, датчики, сеть, LED, VSP и журнал IML. Преобразуется в JSON-массив целей предварительной обработкой
+        мастер-элемента.
+
+
+        Получение метрики:
+
+        SSH-команда `show -all {$ILO.ROOT}` (только чтение, рекурсивно). Таймаут увеличен до {$ILO.SYSTEM.TIMEOUT}: журнал IML на 2620 содержит
+        несколько десятков записей.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$ILO.SYSTEM.TIMEOUT}'
+    - uuid: ec5f7cd416d04da2a74222306fc8adfc
+      name: 'iLO: Management: All targets (master)'
+      type: SSH
+      key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      delay: '{$ILO.MAP.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: show -all /map1
+      username: '{$ILO.USER}'
+      password: '{$ILO.PASSWORD}'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction iloClean(v) {\n    return String(v)\n        .replace(/\\r/g, '')\n        .replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '')\n  \
+          \      .replace(/\\x1b./g, '')\n        .replace(/\\x08/g, '');\n}\nfunction iloBlocks(value) {\n    var lines = iloClean(value).split('\\\
+          n');\n    var nodes = [], stack = [], root = null, owner = null, lastProp = null;\n    for (var i = 0; i < lines.length; i++) {\n  \
+          \      var m = lines[i].match(/^([ \\t]*)(.*)$/);\n        var indent = m[1].length;\n        var s = m[2].replace(/\\s+$/, '');\n \
+          \       if (s === '') { continue; }\n\n        if (!root) {\n            var rm = s.match(/^(\\/[A-Za-z0-9_.\\/-]+)$/);\n          \
+          \  if (rm) {\n                root = {path: rm[1], indent: indent, props: {}, targets: [], parent: ''};\n                nodes.push(root);\n\
+          \                stack.push(root);\n                owner = root;\n            }\n            continue;\n        }\n\n        // Групповой\
+          \ вывод `show -all .../cpu*` может содержать несколько\n        // корневых целей (cpu1, cpu2, memory1, ...). Каждая начинается с\n\
+          \        // пути в нулевой колонке — считаем её новым корнем.\n        if (indent === 0) {\n            var nr = s.match(/^(\\/[A-Za-z0-9_.\\\
+          /-]+)$/);\n            if (nr) {\n                root = {path: nr[1], indent: indent, props: {}, targets: [], parent: ''};\n      \
+          \          nodes.push(root);\n                stack = [root];\n                owner = root;\n                lastProp = null;\n   \
+          \             continue;\n            }\n        }\n\n        if (s === 'Verbs') {\n            while (stack.length > 1 && stack[stack.length\
+          \ - 1].indent >= indent - 2) { stack.pop(); }\n            owner = null;\n            lastProp = null;\n            continue;\n    \
+          \    }\n        if (s === 'Properties' || s === 'Targets') {\n            var oi = indent - 2;\n            owner = null;\n        \
+          \    for (var j = stack.length - 1; j >= 0; j--) {\n                if (stack[j].indent === oi) { owner = stack[j]; break; }\n     \
+          \       }\n            lastProp = null;\n            continue;\n        }\n        if (s.indexOf('=') >= 0) {\n            if (owner)\
+          \ {\n                var pm = s.match(/^([A-Za-z0-9_]+)\\s*=\\s*(.*)$/);\n                if (pm) {\n                    owner.props[pm[1]]\
+          \ = pm[2];\n                    lastProp = {owner: owner, key: pm[1], indent: indent, trailing: /\\s$/.test(m[2])};\n              \
+          \  }\n            }\n            continue;\n        }\n        // iLO wraps long property values onto deeper-indented lines without\
+          \ '='.\n        if (lastProp && indent > lastProp.indent && s.charAt(0) !== '/' &&\n            s !== 'Properties' && s !== 'Targets'\
+          \ && s !== 'Verbs') {\n            var old = String(lastProp.owner.props[lastProp.key] || '');\n            var sep = ' ';\n       \
+          \     if (!lastProp.trailing && (/^[.,;:)\\]\\}]/.test(s) || /[a-z]$/.test(old) && /^[a-z]/.test(s) ||\n                /[-\\/]$/.test(old)))\
+          \ {\n                sep = '';\n            }\n            lastProp.owner.props[lastProp.key] = (old + sep + s).replace(/\\s+/g, ' ').replace(/^\\\
+          s+|\\s+$/g, '');\n            lastProp.trailing = /\\s$/.test(m[2]);\n            continue;\n        }\n        if (!/^[A-Za-z0-9_.-]+$/.test(s))\
+          \ { continue; }\n\n        while (stack.length > 1 && stack[stack.length - 1].indent >= indent) { stack.pop(); }\n        var parent\
+          \ = stack.length ? stack[stack.length - 1] : root;\n        var node = {path: parent.path + '/' + s, indent: indent, props: {}, targets:\
+          \ [], parent: parent.path};\n        parent.targets.push(s);\n        nodes.push(node);\n        stack.push(node);\n        owner =\
+          \ null;\n        lastProp = null;\n    }\n    return nodes;\n}\nfunction iloIdx(path) {\n    return String(path).replace(/[^A-Za-z0-9_.-]/g,\
+          \ '_').replace(/^_+/, '');\n}\nfunction iloName(path) {\n    var p = String(path).split('/');\n    return p.length ? p[p.length - 1]\
+          \ : String(path);\n}\nfunction iloParent(path) {\n    var p = String(path).split('/');\n    p.pop();\n    return p.join('/') || '/';\n\
+          }\nfunction iloLabel(b) {\n    var dev = typeof b.props.DeviceID === 'undefined' ? '' : String(b.props.DeviceID).replace(/^\\s+|\\s+$/g,\
+          \ '');\n    var el = typeof b.props.ElementName === 'undefined' ? '' : String(b.props.ElementName).replace(/^\\s+|\\s+$/g, '');\n  \
+          \  var loc = typeof b.props.location === 'undefined' ? '' : String(b.props.location).replace(/^\\s+|\\s+$/g, '');\n    if (dev && el\
+          \ && dev.toLowerCase() !== el.toLowerCase()) { return (el + '/' + dev).replace(/\\s+/g, ' '); }\n    if (dev) { return dev.replace(/\\\
+          s+/g, ' '); }\n    if (el) { return el.replace(/\\s+/g, ' '); }\n    if (loc) { return (iloName(b.path) + '/' + loc).replace(/\\s+/g,\
+          \ ' '); }\n    return iloName(b.path);\n}\n\nvar blocks = iloBlocks(value);\nvar out = [];\nfor (var i = 0; i < blocks.length; i++)\
+          \ {\n    var b = blocks[i];\n    out.push({\n        path: b.path,\n        name: iloName(b.path),\n        label: iloLabel(b),\n  \
+          \      idx: iloIdx(b.path),\n        parent: iloParent(b.path),\n        props: b.props\n    });\n}\nreturn JSON.stringify(out);\n"
+      description: 'Вывод read-only команды `show -all /map1`: сам контроллер iLO — прошивка, журнал событий и management network. Преобразуется
+        в JSON-массив целей предварительной обработкой мастер-элемента.
+
+
+        Получение метрики:
+
+        SSH-команда `show -all /map1` (только чтение).'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$ILO.MAP.TIMEOUT}'
+    - uuid: 3056a4c2dc6f48dea6e0dad51bf161b4
+      name: 'iLO: System: Poll status'
+      type: DEPENDENT
+      key: ilo.system.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Результат проверки ответа iLO на команду `show -all {$ILO.ROOT}`.
+
+
+        Значения метрики:
+
+        1 — команда выполнена, корневая цель `/system1` получена и содержит свойства `name`/`number`;
+
+        0 — ошибка CLI, пустой или оборванный ответ.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1') {\n        var p = rows[i].props\
+          \ || {};\n        return (p.name && p.number) ? '1' : '0';\n    }\n}\nreturn '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: 85cd09c9aa9c4938a8be37ad3f06fd3a
+      name: 'iLO: System: Model'
+      type: DEPENDENT
+      key: ilo.system.name
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Модель серверного узла по свойству `name` цели `/system1` (например, `ProLiant SE1120`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `name` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''name''] === ''undefined'' ? '''' : String(p[''name'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: db24fb4f2e584f1da93a127f03b8e501
+      name: 'iLO: System: Serial number'
+      type: DEPENDENT
+      key: ilo.system.serial
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Серийный номер серверного узла по свойству `number` цели `/system1`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `number` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''number''] === ''undefined'' ? '''' : String(p[''number'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 267b12f489084282a66f39ead02752a0
+      name: 'iLO: System: Product ID'
+      type: DEPENDENT
+      key: ilo.system.product
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Идентификатор продукта (`product_id`) по данным iLO.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `product_id` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''product_id''] === ''undefined'' ? '''' : String(p[''product_id'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: 4ebe91e755b249d2ac0eafb3bc2370b8
+      name: 'iLO: System: Logical processors'
+      type: DEPENDENT
+      key: ilo.system.processors
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество логических процессоров (`processor_number`) по данным iLO. На 2620 это суммарное число логических ядер, а не число
+        физических сокетов.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `processor_number` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''processor_number''] === ''undefined'' ? '''' : String(p[''processor_number'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: cpu
+      trends: 1095d
+    - uuid: 3a182dd27c9940f3a52a571519c184b7
+      name: 'iLO: System: P-state count'
+      type: DEPENDENT
+      key: ilo.system.pstate.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество поддерживаемых P-state (`pstate_number`) по данным iLO.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `pstate_number` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''pstate_number''] === ''undefined'' ? '''' : String(p[''pstate_number'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: cpu
+      trends: 1095d
+    - uuid: 12e7df6b26824e3ca5acc4bb3cea0903
+      name: 'iLO: System: Power regulation'
+      type: DEPENDENT
+      key: ilo.system.power.reg
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Режим регулирования питания (`oemhp_powerreg`): например, `max`, `os`, `manual`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `oemhp_powerreg` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''oemhp_powerreg''] === ''undefined'' ? '''' : String(p[''oemhp_powerreg'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: 7a804f4e1d3f45bbaba6eff3070ad0a4
+      name: 'iLO: System: Power cap'
+      type: DEPENDENT
+      key: ilo.system.power.cap
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Ограничение мощности (`oemhp_pwrcap`): `not set` или значение в ваттах.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `oemhp_pwrcap` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''oemhp_pwrcap''] === ''undefined'' ? '''' : String(p[''oemhp_pwrcap'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: 216474e599274e02a310a299f1e6ef4a
+      name: 'iLO: System: Power mode'
+      type: DEPENDENT
+      key: ilo.system.power.mode
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Режим управления питанием (`oemhp_pwrmode`), если поддерживается прошивкой.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `oemhp_pwrmode` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''oemhp_pwrmode''] === ''undefined'' ? '''' : String(p[''oemhp_pwrmode'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: abd610f24298404ba81f7d60e9d81c30
+      name: 'iLO: System: Enabled state'
+      type: DEPENDENT
+      key: ilo.system.enabled
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Состояние серверного узла (`enabledstate`): `enabled` или `disabled`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `enabledstate` корневой цели `/system1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var rows = JSON.parse(value);
+
+          if (!rows.length) { return ''''; }
+
+          var p = rows[0].props || {};
+
+          return typeof p[''enabledstate''] === ''undefined'' ? '''' : String(p[''enabledstate'']);'
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 5800da076e9146b4a8bda6c4228d2bf8
+      name: 'iLO: System: Firmware version'
+      type: DEPENDENT
+      key: ilo.system.firmware.version
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Версия системной прошивки (`/system1/firmware1/version`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `version` цели `/system1/firmware1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/firmware1') {\n        var\
+          \ p = rows[i].props || {};\n        return typeof p['version'] === 'undefined' ? '' : String(p['version']);\n    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: 95219af83b0d43a0ab5e56a5d1efa033
+      name: 'iLO: System: Firmware date'
+      type: DEPENDENT
+      key: ilo.system.firmware.date
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Дата системной прошивки (`/system1/firmware1/date`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `date` цели `/system1/firmware1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/firmware1') {\n        var\
+          \ p = rows[i].props || {};\n        return typeof p['date'] === 'undefined' ? '' : String(p['date']);\n    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: 08c1a25aa08d421ea7960b5713b9a559
+      name: 'iLO: Memory: Installed total'
+      type: DEPENDENT
+      key: ilo.system.memory.total
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Суммарный объём установленных модулей памяти по данным iLO.
+
+
+        Значения метрики:
+
+        Объём в байтах. Модули со значением `not installed` не учитываются.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: сумма свойств `size` целей `/system1/memoryN` с пересчётом KB/MB/GB/TB в байты.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar total = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/memory\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var s = String((rows[i].props || {}).size || '').replace(/^\\s+|\\s+$/g, '');\n    var m = s.match(/^([0-9.,]+)\\\
+          s*(KB|MB|GB|TB)$/i);\n    if (!m) { continue; }\n    var v = parseFloat(m[1].replace(',', '.'));\n    var mult = {KB: 1024, MB: 1024\
+          \ * 1024, GB: 1024 * 1024 * 1024, TB: 1024 * 1024 * 1024 * 1024}[m[2].toUpperCase()];\n    if (!isNaN(v)) { total += v * mult; }\n}\n\
+          return String(Math.round(total));"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: mem
+      trends: 1095d
+      units: B
+    - uuid: 505b83975d70443fabd28008de141fb7
+      name: 'iLO: Memory: Installed modules'
+      type: DEPENDENT
+      key: ilo.system.memory.modules
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество установленных модулей памяти по данным iLO.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт целей `/system1/memoryN`, у которых `size` не равно `not installed`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar n = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/memory\\d+$/.test(rows[i].path)) {\
+          \ continue; }\n    var s = String((rows[i].props || {}).size || '').replace(/^\\s+|\\s+$/g, '');\n    if (/^not installed$/i.test(s))\
+          \ { continue; }\n    if (/^([0-9.,]+)\\s*(KB|MB|GB|TB)$/i.test(s)) { n++; }\n}\nreturn String(n);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: mem
+      trends: 1095d
+    - uuid: a2b36250d79f4c34a41a44751dee7c94
+      name: 'iLO: System: Hardware health'
+      type: DEPENDENT
+      key: ilo.system.health
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Обобщённое состояние аппаратных компонентов, видимых iLO: вентиляторов, датчиков температуры и напряжения.
+
+
+        Значения метрики:
+
+        0 — данные о компонентах не получены;
+
+        1 — все компоненты в состоянии ok;
+
+        2 — есть предупреждение (warning/degraded);
+
+        3 — есть критическое состояние (critical/failed).
+
+
+        Нормой считается 1. Значение 2 требует проверки, значение 3 — немедленной реакции.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: худшее значение `HealthState`/`OperationalStatus` среди целей `fanN` и датчиков `sensorN` типа Temperature/Voltage.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+          \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' || v\
+          \ === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n \
+          \   return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nvar found = false, worst = 1, unknown\
+          \ = false;\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n    var isFan = /^fan\\d+$/i.test(r.name);\n\
+          \    var type = String(p.SensorType || '').toLowerCase();\n    if (!isFan && type !== 'temperature' && type !== 'voltage') { continue;\
+          \ }\n    found = true;\n    var s = st(p);\n    if (s === 0) { unknown = true; }\n    else if (s > worst) { worst = s; }\n}\nif (!found)\
+          \ { return '0'; }\nif (worst > 1) { return String(worst); }\nreturn unknown ? '0' : '1';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      valuemap:
+        name: iLO status
+    - uuid: 553068e6d21c46f3adc8f4684bfc22fc
+      name: 'iLO: System: Hardware problems'
+      type: DEPENDENT
+      key: ilo.system.hardware.problems
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      description: 'Текстовый список аппаратных компонентов, состояние которых отличается от ok.
+
+
+        Формат строки:
+
+        `<DeviceID>: <HealthState>[, <CurrentReading> <RateUnits>]`.
+
+
+        Если проблем нет, возвращается `Проблем не обнаружено`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: перебор вентиляторов и датчиков температуры/напряжения в JSON мастер-элемента.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+          \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' || v\
+          \ === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n \
+          \   return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nfunction stateText(p) {\n    var\
+          \ hs = String(p.HealthState || '').replace(/^\\s+|\\s+$/g, '');\n    var os = String(p.OperationalStatus || '').replace(/^\\s+|\\s+$/g,\
+          \ '');\n    if (one(hs) >= one(os)) { return hs || os || 'unknown'; }\n    return os;\n}\nvar out = [];\nfor (var i = 0; i < rows.length;\
+          \ i++) {\n    var r = rows[i], p = r.props || {};\n    var label = String(p.DeviceID || r.label || r.name).replace(/^\\s+|\\s+$/g, '');\n\
+          \    var type = String(p.SensorType || '').toLowerCase();\n    var isFan = /^fan\\d+$/i.test(r.name);\n    if (!isFan && type !== 'temperature'\
+          \ && type !== 'voltage') { continue; }\n    var s = st(p);\n    if (s === 1) { continue; }\n    var line = label + ': ' + stateText(p);\n\
+          \    if (typeof p.CurrentReading !== 'undefined' && p.CurrentReading !== 'N/A') {\n        line += ', ' + p.CurrentReading + (p.RateUnits\
+          \ ? ' ' + p.RateUnits : '');\n    }\n    out.push(line);\n}\nreturn out.length ? out.join('\\n') : 'Проблем не обнаружено';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 057dfaa3f0254c57a0a31170a7af21c4
+      name: 'iLO: Network: Port 1 NIC MAC address'
+      type: DEPENDENT
+      key: ilo.network.mac.port1.nic
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'MAC-адрес NIC порта 1 (`Port1NIC_MACAddress`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `Port1NIC_MACAddress` цели `/system1/network1/integrated_nics`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/network1/integrated_nics')\
+          \ {\n        var p = rows[i].props || {};\n        return typeof p['Port1NIC_MACAddress'] === 'undefined' ? '' : String(p['Port1NIC_MACAddress']);\n\
+          \    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 1a819c3e3df24af4ab4a0afac25a3cf6
+      name: 'iLO: Network: Port 1 iSCSI MAC address'
+      type: DEPENDENT
+      key: ilo.network.mac.port1.iscsi
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'MAC-адрес iSCSI порта 1 (`Port1iSCSI_MACAddress`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `Port1iSCSI_MACAddress` цели `/system1/network1/integrated_nics`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/network1/integrated_nics')\
+          \ {\n        var p = rows[i].props || {};\n        return typeof p['Port1iSCSI_MACAddress'] === 'undefined' ? '' : String(p['Port1iSCSI_MACAddress']);\n\
+          \    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 4e2ca4e11cea4b9aab9097aca0669eff
+      name: 'iLO: Network: Port 2 NIC MAC address'
+      type: DEPENDENT
+      key: ilo.network.mac.port2.nic
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'MAC-адрес NIC порта 2 (`Port2NIC_MACAddress`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `Port2NIC_MACAddress` цели `/system1/network1/integrated_nics`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/network1/integrated_nics')\
+          \ {\n        var p = rows[i].props || {};\n        return typeof p['Port2NIC_MACAddress'] === 'undefined' ? '' : String(p['Port2NIC_MACAddress']);\n\
+          \    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 7d8cdfb2e2b14331a5a4d97a3d985fc4
+      name: 'iLO: Network: Port 2 iSCSI MAC address'
+      type: DEPENDENT
+      key: ilo.network.mac.port2.iscsi
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'MAC-адрес iSCSI порта 2 (`Port2iSCSI_MACAddress`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `Port2iSCSI_MACAddress` цели `/system1/network1/integrated_nics`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/network1/integrated_nics')\
+          \ {\n        var p = rows[i].props || {};\n        return typeof p['Port2iSCSI_MACAddress'] === 'undefined' ? '' : String(p['Port2iSCSI_MACAddress']);\n\
+          \    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 14a517af90574afbad9e9c476f8cb9e2
+      name: 'iLO: LED: Enabled state'
+      type: DEPENDENT
+      key: ilo.led.state
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Состояние светодиода идентификации сервера (`/system1/led1`, `enabledstate`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `enabledstate` цели `/system1/led1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/led1') {\n        var p\
+          \ = rows[i].props || {};\n        return typeof p['enabledstate'] === 'undefined' ? '' : String(p['enabledstate']);\n    }\n}\nreturn\
+          \ '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: device
+    - uuid: 68d254f3d49e4804ab891c13a9f8e7ff
+      name: 'iLO: VSP: Enabled state'
+      type: DEPENDENT
+      key: ilo.vsp.state
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Состояние виртуального serial port (`/system1/oemhp_vsp1`, `enabledstate`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `enabledstate` цели `/system1/oemhp_vsp1`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/system1/oemhp_vsp1') {\n       \
+          \ var p = rows[i].props || {};\n        return typeof p['enabledstate'] === 'undefined' ? '' : String(p['enabledstate']);\n    }\n}\n\
+          return '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: device
+    - uuid: 7e52d489874b430ca5ae9251df0d156f
+      name: 'iLO: Log: IML'
+      type: DEPENDENT
+      key: ilo.log.text
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      description: 'Журнал Integrated Management Log (IML) в читаемом виде.
+
+
+        Формат строки:
+
+        `#<number> <date> <time> [<severity>] <description>`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: цели `/system1/log1/recordN` мастер-элемента.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar out = [];\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    var sev = String(p.severity || '').replace(/^\\s+|\\s+$/g, '');\n    var desc\
+          \ = String(p.description || '').replace(/^\\s+|\\s+$/g, '');\n    if (typeof p.number === 'undefined') {\n        out.push('[' + (rows[i].name\
+          \ || rows[i].path) + '] запись неполная: нет свойства number');\n        continue;\n    }\n    var d = String(p.date || '').replace(/^\\\
+          s+|\\s+$/g, '');\n    var t = String(p.time || '').replace(/^\\s+|\\s+$/g, '');\n    var m = d.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\\
+          d{4})$/);\n    if (m) { d = m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2); }\n    var line = '#' + p.number + '\
+          \ ' + d + ' ' + t + ' [' + (sev || 'Unknown') + '] ' +\n               (desc || 'описание отсутствует');\n    if (!sev || !d || !t ||\
+          \ !desc) { line += ' [запись неполная]'; }\n    out.push(line);\n}\nreturn out.join('\\n');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 411a3f85bb364142aa99c858d3bdf411
+      name: 'iLO: Log: Critical records'
+      type: DEPENDENT
+      key: ilo.log.critical.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество записей IML с важностью `Critical`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт целей `/system1/log1/recordN` со свойством `severity=Critical`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar n = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    if (typeof p.number === 'undefined') { continue; }\n    if (String(p.severity\
+          \ || '').replace(/^\\s+|\\s+$/g, '').toLowerCase() !== 'critical') { continue; }\n    n++;\n}\nreturn String(n);\n"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: 4d4e8579b59c48baa551e761306c1911
+      name: 'iLO: Log: NonCritical records'
+      type: DEPENDENT
+      key: ilo.log.noncritical.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество записей IML с важностью `NonCritical`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт целей `/system1/log1/recordN` со свойством `severity=NonCritical`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar n = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    if (typeof p.number === 'undefined') { continue; }\n    if (String(p.severity\
+          \ || '').replace(/^\\s+|\\s+$/g, '').toLowerCase() !== 'noncritical') { continue; }\n    n++;\n}\nreturn String(n);\n"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: a054c848d2034e3faa21c5b30048af27
+      name: 'iLO: Log: Latest record'
+      type: DEPENDENT
+      key: ilo.log.latest
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      description: 'Последняя (с максимальным `number`) запись IML в читаемом виде.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: выбор цели `/system1/log1/recordN` с максимальным номером.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar best = null, bestNum = -1;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\\
+          d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props || {};\n    var n = parseInt(p.number, 10);\n    if (isNaN(n)) { continue;\
+          \ }\n    if (n > bestNum) { bestNum = n; best = p; }\n}\nif (!best) { return ''; }\nvar sev = String(best.severity || '').replace(/^\\\
+          s+|\\s+$/g, '');\nvar desc = String(best.description || '').replace(/^\\s+|\\s+$/g, '');\nvar d = String(best.date || '').replace(/^\\\
+          s+|\\s+$/g, '');\nvar t = String(best.time || '').replace(/^\\s+|\\s+$/g, '');\nvar m = d.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})$/);\n\
+          if (m) { d = m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2); }\nvar line = '#' + best.number + ' ' + d + ' ' + t\
+          \ + ' [' + (sev || 'Unknown') + '] ' +\n           (desc || 'описание отсутствует');\nif (!sev || !d || !t || !desc) { line += ' [запись\
+          \ неполная]'; }\nreturn line;"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: b533f77c1d2d4dd5abdeb380e621d77d
+      name: 'iLO: Log: Latest record number'
+      type: DEPENDENT
+      key: ilo.log.latest.number
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Номер последней записи IML. Используется в триггерах для обнаружения новых записей, в том числе после переполнения журнала.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: максимальное значение свойства `number` среди целей `/system1/log1/recordN`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar best = null, bestNum = -1;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\\
+          d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props || {};\n    var n = parseInt(p.number, 10);\n    if (isNaN(n)) { continue;\
+          \ }\n    if (n > bestNum) { bestNum = n; best = p; }\n}\nreturn best ? String(bestNum) : '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: 8cba42b360f24816a2cf34b4e7ed2c32
+      name: 'iLO: Log: Latest record severity'
+      type: DEPENDENT
+      key: ilo.log.latest.severity
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Важность последней записи IML: `Critical`, `NonCritical` или `Informational`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `severity` записи `/system1/log1/recordN` с максимальным номером.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar best = null, bestNum = -1;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\\
+          d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props || {};\n    var n = parseInt(p.number, 10);\n    if (isNaN(n)) { continue;\
+          \ }\n    if (n > bestNum) { bestNum = n; best = p; }\n}\nreturn best ? String(best.severity || 'Unknown').replace(/^\\s+|\\s+$/g, '')\
+          \ : '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 3a5cea65004a4bc8a29ba2807b36cfc7
+      name: 'iLO: Log: Poll status'
+      type: DEPENDENT
+      key: ilo.log.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Результат проверки ответа iLO на команду `show -all {$ILO.ROOT}` в части журнала IML.
+
+
+        Значения метрики:
+
+        1 — журнал получен, все записи содержат обязательные свойства и идут без пропусков;
+
+        0 — ошибка CLI, пустой ответ или оборванная запись журнала.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: структурная проверка целей `/system1/log1/recordN`.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar found = false, max = 0, count = 0, seen = {};\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path\
+          \ === '/system1/log1') { found = true; }\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props\
+          \ || {};\n    if (typeof p.number === 'undefined' || typeof p.severity === 'undefined' ||\n        typeof p.date === 'undefined' ||\
+          \ typeof p.time === 'undefined' ||\n        typeof p.description === 'undefined' ||\n        !/^\\d+$/.test(String(p.number).replace(/^\\\
+          s+|\\s+$/g, ''))) { return '0'; }\n    var n = parseInt(p.number, 10);\n    if (n < 1 || seen[n]) { return '0'; }\n    seen[n] = 1;\n\
+          \    count++;\n    if (n > max) { max = n; }\n}\nif (!found) { return '0'; }\nif (count > 0 && max !== count) { return '0'; }\nreturn\
+          \ '1';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: 8f67f6e6cef74ee3a56449fb33a66f5d
+      name: 'iLO: Management: Firmware version'
+      type: DEPENDENT
+      key: ilo.map.firmware.version
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Версия прошивки iLO (`/map1/firmware1/version`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `version` цели `/map1/firmware1`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/map1/firmware1') {\n        var\
+          \ p = rows[i].props || {};\n        return typeof p['version'] === 'undefined' ? '' : String(p['version']);\n    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: b588939061894236ac8da7eafe7d4220
+      name: 'iLO: Management: Firmware date'
+      type: DEPENDENT
+      key: ilo.map.firmware.date
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Дата прошивки iLO (`/map1/firmware1/date`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `date` цели `/map1/firmware1`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/map1/firmware1') {\n        var\
+          \ p = rows[i].props || {};\n        return typeof p['date'] === 'undefined' ? '' : String(p['date']);\n    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+    - uuid: d55af8f51ffe4ff1a6457b015b75d7fa
+      name: 'iLO: Management: Event log'
+      type: DEPENDENT
+      key: ilo.map.eventlog
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      description: 'Журнал событий iLO (`/map1/log1`) в читаемом виде.
+
+
+        Формат строки:
+
+        `#<number> <date> <time> [<severity>] <description>`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: цели `/map1/log1/recordN` мастер-элемента.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar out = [];\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    var sev = String(p.severity || '').replace(/^\\s+|\\s+$/g, '');\n    var desc\
+          \ = String(p.description || '').replace(/^\\s+|\\s+$/g, '');\n    if (typeof p.number === 'undefined') {\n        out.push('[' + (rows[i].name\
+          \ || rows[i].path) + '] запись неполная: нет свойства number');\n        continue;\n    }\n    var d = String(p.date || '').replace(/^\\\
+          s+|\\s+$/g, '');\n    var t = String(p.time || '').replace(/^\\s+|\\s+$/g, '');\n    var m = d.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\\
+          d{4})$/);\n    if (m) { d = m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2); }\n    var line = '#' + p.number + '\
+          \ ' + d + ' ' + t + ' [' + (sev || 'Unknown') + '] ' +\n               (desc || 'описание отсутствует');\n    if (!sev || !d || !t ||\
+          \ !desc) { line += ' [запись неполная]'; }\n    out.push(line);\n}\nreturn out.join('\\n');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 33366d57aa9d486ba019012d131b8143
+      name: 'iLO: Management: Event log critical records'
+      type: DEPENDENT
+      key: ilo.map.eventlog.critical.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество записей журнала iLO с важностью `Critical`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт целей `/map1/log1/recordN` со свойством `severity=Critical`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar n = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    if (typeof p.number === 'undefined') { continue; }\n    if (String(p.severity\
+          \ || '').replace(/^\\s+|\\s+$/g, '').toLowerCase() !== 'critical') { continue; }\n    n++;\n}\nreturn String(n);\n"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: ceb33210f1484403a705426b65960f6b
+      name: 'iLO: Management: Event log NonCritical records'
+      type: DEPENDENT
+      key: ilo.map.eventlog.noncritical.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Количество записей журнала iLO с важностью `NonCritical`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт целей `/map1/log1/recordN` со свойством `severity=NonCritical`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar n = 0;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\d+$/.test(rows[i].path))\
+          \ { continue; }\n    var p = rows[i].props || {};\n    if (typeof p.number === 'undefined') { continue; }\n    if (String(p.severity\
+          \ || '').replace(/^\\s+|\\s+$/g, '').toLowerCase() !== 'noncritical') { continue; }\n    n++;\n}\nreturn String(n);\n"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: 016c43012a0040bea18d6c119e990c6c
+      name: 'iLO: Management: Latest event number'
+      type: DEPENDENT
+      key: ilo.map.eventlog.latest.number
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Номер последней записи журнала событий iLO. Используется в триггерах для обнаружения новых записей.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: максимальное значение свойства `number` среди целей `/map1/log1/recordN`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar best = null, bestNum = -1;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\\
+          d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props || {};\n    var n = parseInt(p.number, 10);\n    if (isNaN(n)) { continue;\
+          \ }\n    if (n > bestNum) { bestNum = n; best = p; }\n}\nreturn best ? String(bestNum) : '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    - uuid: b8df78e50c89459ba703c499bde8de92
+      name: 'iLO: Management: Latest event severity'
+      type: DEPENDENT
+      key: ilo.map.eventlog.latest.severity
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Важность последней записи журнала событий iLO: `Critical`, `NonCritical` или `Informational`.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `severity` записи `/map1/log1/recordN` с максимальным номером.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar best = null, bestNum = -1;\nfor (var i = 0; i < rows.length; i++) {\n    if (!/\\/log1\\/record\\\
+          d+$/.test(rows[i].path)) { continue; }\n    var p = rows[i].props || {};\n    var n = parseInt(p.number, 10);\n    if (isNaN(n)) { continue;\
+          \ }\n    if (n > bestNum) { bestNum = n; best = p; }\n}\nreturn best ? String(best.severity || 'Unknown').replace(/^\\s+|\\s+$/g, '')\
+          \ : '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+    - uuid: 1639354edc7b4923a73ee1b76a7c7908
+      name: 'iLO: Management: MAC address'
+      type: DEPENDENT
+      key: ilo.map.mac
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Постоянный MAC-адрес management-интерфейса iLO (`/map1/enetport1/PermanentAddress`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `PermanentAddress` цели `/map1/enetport1`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/map1/enetport1') {\n        var\
+          \ p = rows[i].props || {};\n        return typeof p['PermanentAddress'] === 'undefined' ? '' : String(p['PermanentAddress']);\n    }\n\
+          }\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 206c1f28d3c44ab7a033e04871335d11
+      name: 'iLO: Management: IPv4 address'
+      type: DEPENDENT
+      key: ilo.map.ipv4
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'IPv4-адрес management-интерфейса iLO (`/map1/enetport1/lanendpt1/ipendpt1/IPv4Address`).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: свойство `IPv4Address` цели `/map1/enetendpt1/ipendpt1`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/map1/enetport1/lanendpt1/ipendpt1')\
+          \ {\n        var p = rows[i].props || {};\n        return typeof p['IPv4Address'] === 'undefined' ? '' : String(p['IPv4Address']);\n\
+          \    }\n}\nreturn '';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+    - uuid: 4cfbc758dba24beaac5cb0a5ee1157b6
+      name: 'iLO: Management: Poll status'
+      type: DEPENDENT
+      key: ilo.map.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Результат проверки ответа iLO на команду `show -all /map1`.
+
+
+        Значения метрики:
+
+        1 — команда выполнена, корневая цель `/map1` получена;
+
+        0 — ошибка CLI или пустой ответ.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: анализ вывода мастер-элемента `/map1`.'
+      master_item:
+        key: ssh.run[ilo.map,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '/map1') { return '1'; }\n}\nreturn\
+          \ '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+    discovery_rules:
+    - uuid: 9063cf95809a4c9fa12f56350705b6b8
+      name: 'iLO: CPUs'
+      type: DEPENDENT
+      key: ilo.cpu.lld
+      delay: '0'
+      description: 'Обнаружение физических процессоров iLO, у которых свойство `speed` не равно `unavailable`.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON). Пустые сокеты (speed=unavailable) не обнаруживаются, чтобы не создавать элементы
+        с заведомо отсутствующими данными.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (!/^cpu\\d+$/i.test(String(r.name)) || typeof p.speed === 'undefined' || /^(unavailable|n\\/a|-)$/i.test(String(p.speed))) { continue;\
+          \ }\n    res.push({\n        '{#ILO.PATH}': r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': r.name,\n        '{#ILO.IDX}':\
+          \ r.idx,\n        '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: dca12d0a9e2a428da82947a1d48699a6
+        name: 'iLO: [{#ILO.LABEL}]: Speed'
+        type: DEPENDENT
+        key: ilo.cpu.speed[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Тактовая частота процессора {#ILO.LABEL} (`speed`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `speed` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['speed'] === 'undefined' ? '' : String(p['speed']);\n    }\n}\nreturn '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: cpu
+        - tag: x_cpu
+          value: '{#ILO.IDX}'
+      - uuid: 1acdf4156a314ed8ae6fea3410ffbed1
+        name: 'iLO: [{#ILO.LABEL}]: Memory technology'
+        type: DEPENDENT
+        key: ilo.cpu.memtechnology[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Тип памяти процессора {#ILO.LABEL} (`memtechnology`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `memtechnology` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['memtechnology'] === 'undefined' ? '' : String(p['memtechnology']);\n    }\n}\n\
+            return '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: cpu
+        - tag: x_cpu
+          value: '{#ILO.IDX}'
+      - uuid: 48eaa571dab24752ad2e0c7f9c528a56
+        name: 'iLO: [{#ILO.LABEL}]: Cache L1'
+        type: DEPENDENT
+        key: ilo.cpu.cache1[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Объём кэша L1 процессора {#ILO.LABEL} (`cachememory1`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `cachememory1` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['cachememory1'] === 'undefined' ? '' : String(p['cachememory1']);\n    }\n}\nreturn\
+            \ '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: cpu
+        - tag: x_cpu
+          value: '{#ILO.IDX}'
+      - uuid: 258ce50fbe4e41c6af9a03a9f8315013
+        name: 'iLO: [{#ILO.LABEL}]: Cache L2'
+        type: DEPENDENT
+        key: ilo.cpu.cache2[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Объём кэша L2 процессора {#ILO.LABEL} (`cachememory2`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `cachememory2` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['cachememory2'] === 'undefined' ? '' : String(p['cachememory2']);\n    }\n}\nreturn\
+            \ '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: cpu
+        - tag: x_cpu
+          value: '{#ILO.IDX}'
+      - uuid: ca7933598b22452ca5d45e26bfe5370b
+        name: 'iLO: [{#ILO.LABEL}]: Cache L3'
+        type: DEPENDENT
+        key: ilo.cpu.cache3[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Объём кэша L3 процессора {#ILO.LABEL} (`cachememory3`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `cachememory3` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['cachememory3'] === 'undefined' ? '' : String(p['cachememory3']);\n    }\n}\nreturn\
+            \ '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: cpu
+        - tag: x_cpu
+          value: '{#ILO.IDX}'
+      trigger_prototypes: []
+    - uuid: 30e0877845d34a9aa1ba1ea43ee2ddd4
+      name: 'iLO: Memory modules'
+      type: DEPENDENT
+      key: ilo.memory.lld
+      delay: '0'
+      description: 'Обнаружение установленных модулей памяти по свойству `size`. Модули со значением `not installed` не создаются.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON).'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (typeof p.size === 'undefined' || /^not installed$/i.test(String(p.size).replace(/^\\s+|\\s+$/g, ''))) { continue; }\n    res.push({\n\
+          \        '{#ILO.PATH}': r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': String(p.location || r.name),\n        '{#ILO.IDX}':\
+          \ r.idx,\n        '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: d5c2c3fd321c4d78a8968e450f0b3c21
+        name: 'iLO: [{#ILO.LABEL}]: Size'
+        type: DEPENDENT
+        key: ilo.memory.size[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Объём модуля памяти {#ILO.LABEL} в байтах.
+
+
+          Значения метрики:
+
+          Объём в байтах; значение `not installed` не обнаруживается.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `size` цели {#ILO.PATH} с пересчётом KB/MB/GB/TB в байты.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var s\
+            \ = String((rows[i].props || {}).size || '').replace(/^\\s+|\\s+$/g, '');\n        var m = s.match(/^([0-9.,]+)\\s*(KB|MB|GB|TB)$/i);\n\
+            \        if (!m) { return '0'; }\n        var v = parseFloat(m[1].replace(',', '.'));\n        var mult = {KB: 1024, MB: 1024 * 1024,\
+            \ GB: 1024 * 1024 * 1024, TB: 1024 * 1024 * 1024 * 1024}[m[2].toUpperCase()];\n        return isNaN(v) ? '0' : String(Math.round(v\
+            \ * mult));\n    }\n}\nreturn '0';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: mem
+        - tag: x_mem
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        units: B
+      - uuid: 4dbfd592d60d47dfa7984b8e24fa81a2
+        name: 'iLO: [{#ILO.LABEL}]: Speed'
+        type: DEPENDENT
+        key: ilo.memory.speed[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Частота модуля памяти {#ILO.LABEL} (`speed`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `speed` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['speed'] === 'undefined' ? '' : String(p['speed']);\n    }\n}\nreturn '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: mem
+        - tag: x_mem
+          value: '{#ILO.IDX}'
+      - uuid: df459e8e9b4345c5a02c2f69b2197e2c
+        name: 'iLO: [{#ILO.LABEL}]: Location'
+        type: DEPENDENT
+        key: ilo.memory.location[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Расположение модуля памяти {#ILO.LABEL} (`location`), например `PROC 1 DIMM 1`.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `location` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['location'] === 'undefined' ? '' : String(p['location']);\n    }\n}\nreturn '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: mem
+        - tag: x_mem
+          value: '{#ILO.IDX}'
+      trigger_prototypes: []
+    - uuid: 4254f16d5d1640c9a40d2e687e260de5
+      name: 'iLO: Fans'
+      type: DEPENDENT
+      key: ilo.fan.lld
+      delay: '0'
+      description: 'Обнаружение вентиляторов `fanN` по свойствам `DesiredSpeed`/`HealthState`.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON). На 2620 iLO отдаёт 6 вентиляторных блоков. Фактические обороты по SSH iLO недоступны
+        — элемент `Desired speed` показывает заданную скорость в процентах.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (!/^fan\\d+$/i.test(String(r.name)) || (typeof p.DesiredSpeed === 'undefined' && typeof p.HealthState === 'undefined' && typeof\
+          \ p.OperationalStatus === 'undefined')) { continue; }\n    res.push({\n        '{#ILO.PATH}': r.path,\n        '{#ILO.NAME}': r.name,\n\
+          \        '{#ILO.LABEL}': String(p.DeviceID || r.name),\n        '{#ILO.IDX}': r.idx,\n        '{#ILO.PARENT}': r.parent\n    });\n}\n\
+          return JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 3c6ef0c7b69b4b63acd40ae7bd5430be
+        name: 'iLO: [{#ILO.LABEL}]: Status'
+        type: DEPENDENT
+        key: ilo.fan.status[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние вентилятора {#ILO.LABEL} по `HealthState`/`OperationalStatus`.
+
+
+          Значения метрики:
+
+          0 — не определено; 1 — ok; 2 — warning/degraded; 3 — critical/failed.
+
+
+          Нормой считается 1.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойства `HealthState`/`OperationalStatus` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+            \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' ||\
+            \ v === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n\
+            \    return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nfor (var i = 0; i < rows.length;\
+            \ i++) {\n    if (rows[i].path === '{#ILO.PATH}') { return String(st(rows[i].props || {})); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        valuemap:
+          name: iLO status
+        trigger_prototypes:
+        - uuid: c5ceb7e7dd4a4cb2ab3c1b505c8ba0bf
+          expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.fan.status[{#ILO.IDX}])>{$ILO.STATUS.OK}
+          name: 'iLO: [{#ILO.LABEL}]: Состояние вентилятора не OK'
+          priority: HIGH
+          description: 'Вентилятор {#ILO.LABEL} ({#ILO.PATH}) находится в состоянии, отличном от ok (код {ITEM.LASTVALUE1}). Триггер переходит
+            в состояние ОК, когда вентилятор возвращается в состояние ok.
+
+
+            Значение события:
+
+            iLO сообщает о деградации или отказе вентилятора. Это может привести к перегреву серверного узла и аварийному отключению. Проверьте
+            вентилятор, воздушный поток и журнал IML.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Состояние: {ITEM.LASTVALUE1}'
+      - uuid: 09ff891ab2ad4125ade07f0851a8bb74
+        name: 'iLO: [{#ILO.LABEL}]: Desired speed'
+        type: DEPENDENT
+        key: ilo.fan.speed[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Заданная скорость вентилятора {#ILO.LABEL} (`DesiredSpeed`), %.
+
+
+          Значения метрики:
+
+          0–100 %. Это уставка iLO, а не измеренные обороты. Фактические обороты (RPM) по SSH iLO не отдаются; для них используйте Redfish.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `DesiredSpeed` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var v\
+            \ = parseFloat(String((rows[i].props || {})['DesiredSpeed']).replace(',', '.'));\n        return isNaN(v) ? '0' : String(v);\n   \
+            \ }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        units: '%'
+      trigger_prototypes: []
+    - uuid: 17aaea247d0e4bc6abe3cd20538ab6f9
+      name: 'iLO: Temperature sensors'
+      type: DEPENDENT
+      key: ilo.temp.lld
+      delay: '0'
+      description: 'Обнаружение температурных датчиков с числовым показанием и порогами `oemhp_CautionValue`/`oemhp_CriticalValue`.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON). Пороги передаются в LLD-макросах `{#ILO.CAUTION}`/`{#ILO.CRITICAL}` и используются
+        в триггерах; отдельные элементы порогов не создаются. Датчики со значением `N/A` не обнаруживаются, чтобы не создавать неподдерживаемые
+        элементы.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (typeof p.CurrentReading === 'undefined' || isNaN(parseFloat(String(p.CurrentReading).replace(',', '.'))) || String(p.SensorType\
+          \ || '').toLowerCase() !== 'temperature' || String(p.RateUnits || '').toLowerCase() !== 'celsius' || isNaN(parseFloat(String(p.oemhp_CautionValue).replace(',',\
+          \ '.'))) || isNaN(parseFloat(String(p.oemhp_CriticalValue).replace(',', '.'))) || parseFloat(String(p.oemhp_CautionValue).replace(',',\
+          \ '.')) <= 0 || parseFloat(String(p.oemhp_CriticalValue).replace(',', '.')) <= 0) { continue; }\n    res.push({\n        '{#ILO.PATH}':\
+          \ r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': String(p.DeviceID || r.name),\n        '{#ILO.IDX}': r.idx,\n   \
+          \     '{#ILO.PARENT}': r.parent,\n        '{#ILO.CAUTION}': String(p.oemhp_CautionValue || ''),\n        '{#ILO.CRITICAL}': String(p.oemhp_CriticalValue\
+          \ || ''),\n        '{#ILO.ELEMENT}': String(p.ElementName || '')\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 58ca3c7d2cf54f72a322cd0cb83a100f
+        name: 'iLO: [{#ILO.LABEL}]: Temperature'
+        type: DEPENDENT
+        key: ilo.temp.reading[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: FLOAT
+        description: 'Текущая температура датчика {#ILO.LABEL} ({#ILO.ELEMENT}), °C.
+
+
+          Значения метрики:
+
+          Температура в градусах Цельсия. Норма — ниже {#ILO.CAUTION} °C; предупреждение — выше {#ILO.CAUTION} °C; критично — выше {#ILO.CRITICAL}
+          °C.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `CurrentReading` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var v\
+            \ = parseFloat(String((rows[i].props || {})['CurrentReading']).replace(',', '.'));\n        return isNaN(v) ? '0' : String(v);\n \
+            \   }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        units: C
+        trigger_prototypes:
+        - uuid: 80c41d671ca045b4a372d77f7d4e60b4
+          expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.temp.reading[{#ILO.IDX}])>{#ILO.CRITICAL}
+          name: 'iLO: [{#ILO.LABEL}]: Критическая температура'
+          priority: HIGH
+          description: 'Температура датчика {#ILO.LABEL} ({#ILO.ELEMENT}) выше критического порога {#ILO.CRITICAL} °C: {ITEM.LASTVALUE1} °C. Триггер
+            переходит в состояние ОК, когда температура опускается ниже порога.
+
+
+            Значение события:
+
+            Перегрев серверного узла. Возможен отказ охлаждения (вентиляторы, фильтры) или повышенная нагрузка. При дальнейшем росте температуры
+            возможно аварийное отключение. Проверьте вентиляторы, температуру в помещении и журнал IML.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Текущая температура: {ITEM.LASTVALUE1} °C, порог: {#ILO.CRITICAL} °C'
+        - uuid: fdea16366bd34908a576fda6b8f7eac0
+          expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.temp.reading[{#ILO.IDX}])>{#ILO.CAUTION}
+          name: 'iLO: [{#ILO.LABEL}]: Предупреждение по температуре'
+          priority: AVERAGE
+          description: 'Температура датчика {#ILO.LABEL} ({#ILO.ELEMENT}) выше порога предупреждения {#ILO.CAUTION} °C: {ITEM.LASTVALUE1} °C.
+            Триггер переходит в состояние ОК, когда температура опускается ниже порога.
+
+
+            Значение события:
+
+            Температура приближается к критическому порогу {#ILO.CRITICAL} °C. Требуется проверить охлаждение и нагрузку до возникновения перегрева.
+            Триггер зависит от критического триггера температуры: при критическом перегреве событие предупреждения не создаётся.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Текущая температура: {ITEM.LASTVALUE1} °C, порог: {#ILO.CAUTION} °C'
+          dependencies:
+          - name: 'iLO: [{#ILO.LABEL}]: Критическая температура'
+            expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.temp.reading[{#ILO.IDX}])>{#ILO.CRITICAL}
+      - uuid: 5e07fc9b33b0428aae542e671a076a58
+        name: 'iLO: [{#ILO.LABEL}]: Status'
+        type: DEPENDENT
+        key: ilo.temp.status[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние датчика температуры {#ILO.LABEL} по `HealthState`/`OperationalStatus`.
+
+
+          Значения метрики:
+
+          0 — не определено; 1 — ok; 2 — warning/degraded; 3 — critical/failed.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойства `HealthState`/`OperationalStatus` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+            \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' ||\
+            \ v === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n\
+            \    return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nfor (var i = 0; i < rows.length;\
+            \ i++) {\n    if (rows[i].path === '{#ILO.PATH}') { return String(st(rows[i].props || {})); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        valuemap:
+          name: iLO status
+      trigger_prototypes: []
+    - uuid: 03d082c5e7004606a3368d9171ebd4bc
+      name: 'iLO: Voltage sensors'
+      type: DEPENDENT
+      key: ilo.volt.lld
+      delay: '0'
+      description: 'Обнаружение датчиков напряжения (`SensorType=Voltage`), например VRM процессоров.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON). На 2620 iLO отдаёт `CurrentReading=N/A`, поэтому собирается только состояние датчика,
+        без числового напряжения.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (String(p.SensorType || '').toLowerCase() !== 'voltage' || (typeof p.HealthState === 'undefined' && typeof p.OperationalStatus\
+          \ === 'undefined')) { continue; }\n    res.push({\n        '{#ILO.PATH}': r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}':\
+          \ String(p.DeviceID || r.name),\n        '{#ILO.IDX}': r.idx,\n        '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 7f215121710c4e3baefd5208bdfebff2
+        name: 'iLO: [{#ILO.LABEL}]: Status'
+        type: DEPENDENT
+        key: ilo.volt.status[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние датчика напряжения {#ILO.LABEL} по `HealthState`/`OperationalStatus`.
+
+
+          Значения метрики:
+
+          0 — не определено; 1 — ok; 2 — warning/degraded; 3 — critical/failed.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойства `HealthState`/`OperationalStatus` цели {#ILO.PATH}. Числовое напряжение на 2620 iLO не отдаёт (`CurrentReading=N/A`).'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+            \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' ||\
+            \ v === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n\
+            \    return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nfor (var i = 0; i < rows.length;\
+            \ i++) {\n    if (rows[i].path === '{#ILO.PATH}') { return String(st(rows[i].props || {})); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        valuemap:
+          name: iLO status
+        trigger_prototypes:
+        - uuid: e00a419ecd6343bbaff84bb2d716755e
+          expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.volt.status[{#ILO.IDX}])>{$ILO.STATUS.OK}
+          name: 'iLO: [{#ILO.LABEL}]: Состояние датчика напряжения не OK'
+          priority: HIGH
+          description: 'Датчик напряжения {#ILO.LABEL} ({#ILO.PATH}) находится в состоянии, отличном от ok (код {ITEM.LASTVALUE1}).
+
+
+            Значение события:
+
+            iLO сообщает о проблеме с напряжением питания процессора (VRM). Это может привести к нестабильной работе или отключению серверного
+            узла. Проверьте журнал IML и блок питания.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Состояние: {ITEM.LASTVALUE1}'
+      trigger_prototypes: []
+    - uuid: a04c6193f00a407aac935cf6a94587c0
+      name: 'iLO: Other sensors'
+      type: DEPENDENT
+      key: ilo.sensor.lld
+      delay: '0'
+      description: 'Обнаружение датчиков, не вошедших в температурную и voltage-группы: как правило, датчики со значением `CurrentReading=N/A`
+        (отсутствующие CPU/зоны).
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON). Собирается только состояние `HealthState`/`OperationalStatus`, без числового показания,
+        чтобы не создавать неподдерживаемые элементы.'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (/^fan\\d+$/i.test(String(r.name)) || (typeof p.HealthState === 'undefined' && typeof p.OperationalStatus === 'undefined') ||\
+          \ (String(p.SensorType || '').toLowerCase() === 'voltage') || (String(p.SensorType || '').toLowerCase() === 'temperature' && typeof\
+          \ p.CurrentReading !== 'undefined' && !isNaN(parseFloat(String(p.CurrentReading).replace(',', '.'))) && !isNaN(parseFloat(String(p.oemhp_CautionValue).replace(',',\
+          \ '.'))) && !isNaN(parseFloat(String(p.oemhp_CriticalValue).replace(',', '.'))) && parseFloat(String(p.oemhp_CautionValue).replace(',',\
+          \ '.')) > 0 && parseFloat(String(p.oemhp_CriticalValue).replace(',', '.')) > 0)) { continue; }\n    res.push({\n        '{#ILO.PATH}':\
+          \ r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': String(p.DeviceID || r.name),\n        '{#ILO.IDX}': r.idx,\n   \
+          \     '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 28d34a13accd4484a34e67772aa3573f
+        name: 'iLO: [{#ILO.LABEL}]: Status'
+        type: DEPENDENT
+        key: ilo.sensor.status[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние датчика {#ILO.LABEL} по `HealthState`/`OperationalStatus`.
+
+
+          Значения метрики:
+
+          0 — не определено; 1 — ok; 2 — warning/degraded; 3 — critical/failed.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойства `HealthState`/`OperationalStatus` цели {#ILO.PATH}. Числовое показание у таких датчиков отсутствует
+          (`CurrentReading=N/A`).'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfunction one(v) {\n    v = String(v || '').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n    if (v ===\
+            \ 'ok' || v === 'normal' || v === 'enabled') { return 1; }\n    if (v === 'warning' || v === 'degraded' || v === 'noncritical' ||\
+            \ v === 'non-critical') { return 2; }\n    if (v === 'critical' || v === 'failed' || v === 'error' || v === 'fatal') { return 3; }\n\
+            \    return 0;\n}\nfunction st(p) { return Math.max(one(p.HealthState), one(p.OperationalStatus)); }\nfor (var i = 0; i < rows.length;\
+            \ i++) {\n    if (rows[i].path === '{#ILO.PATH}') { return String(st(rows[i].props || {})); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#ILO.IDX}'
+        trends: 1095d
+        valuemap:
+          name: iLO status
+        trigger_prototypes:
+        - uuid: 607d0e7fb11c4e76a8343652628b4c57
+          expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.sensor.status[{#ILO.IDX}])>{$ILO.STATUS.OK}
+          name: 'iLO: [{#ILO.LABEL}]: Состояние датчика не OK'
+          priority: HIGH
+          description: 'Датчик {#ILO.LABEL} ({#ILO.PATH}) находится в состоянии, отличном от ok (код {ITEM.LASTVALUE1}). Триггер переходит в состояние
+            ОК, когда датчик возвращается в ok.
+
+
+            Значение события:
+
+            iLO сообщает о деградации или отказе датчика. Проверьте показание в iLO и журнал IML; для датчиков без числового показания это единственный
+            способ увидеть их состояние.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Состояние: {ITEM.LASTVALUE1}'
+      trigger_prototypes: []
+    - uuid: c69b8f9eb4e84f02ae0376f59c9b2c65
+      name: 'iLO: Boot sources'
+      type: DEPENDENT
+      key: ilo.boot.lld
+      delay: '0'
+      description: 'Обнаружение источников загрузки `/system1/bootconfig1/bootsourceN` со свойством `bootorder`.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON).'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (!/^bootsource\\d+$/i.test(String(r.name)) || typeof p.bootorder === 'undefined') { continue; }\n    res.push({\n        '{#ILO.PATH}':\
+          \ r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': String(p.DeviceID || r.name),\n        '{#ILO.IDX}': r.idx,\n   \
+          \     '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 36a02857d893437dab0b3d20401f6a64
+        name: 'iLO: Boot: Order [{#ILO.LABEL}]'
+        type: DEPENDENT
+        key: ilo.boot.order[{#ILO.IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Порядок загрузки источника {#ILO.LABEL} (`bootorder`).
+
+
+          Значения метрики:
+
+          1 — первый источник, 2 — второй и т.д.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `bootorder` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var v\
+            \ = parseFloat(String((rows[i].props || {})['bootorder']).replace(',', '.'));\n        return isNaN(v) ? '0' : String(v);\n    }\n\
+            }\nreturn '0';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: conf
+        - tag: x_conf
+          value: '{#ILO.IDX}'
+        trends: 1095d
+      trigger_prototypes: []
+    - uuid: b67c768e2f194dcea15ed6cde906c6ae
+      name: 'iLO: Slots'
+      type: DEPENDENT
+      key: ilo.slot.lld
+      delay: '0'
+      description: 'Обнаружение слотов расширения `/system1/slotN` со свойствами `type`/`width`.
+
+
+        Источник: мастер-элемент `show -all /system1` (JSON).'
+      master_item:
+        key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var rows = JSON.parse(value);\nvar res = [];\nfor (var i = 0; i < rows.length; i++) {\n    var r = rows[i], p = r.props || {};\n  \
+          \  if (!/^slot\\d+$/i.test(String(r.name)) || (typeof p.type === 'undefined' && typeof p.width === 'undefined')) { continue; }\n   \
+          \ res.push({\n        '{#ILO.PATH}': r.path,\n        '{#ILO.NAME}': r.name,\n        '{#ILO.LABEL}': r.name,\n        '{#ILO.IDX}':\
+          \ r.idx,\n        '{#ILO.PARENT}': r.parent\n    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: c1713fd1177748d8ac4812a86d9574f8
+        name: 'iLO: [{#ILO.LABEL}]: Type'
+        type: DEPENDENT
+        key: ilo.slot.type[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Тип слота расширения {#ILO.LABEL} (`type`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `type` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['type'] === 'undefined' ? '' : String(p['type']);\n    }\n}\nreturn '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#ILO.IDX}'
+      - uuid: 3ba391a83fde4e8aa6a1c035c393ed6f
+        name: 'iLO: [{#ILO.LABEL}]: Width'
+        type: DEPENDENT
+        key: ilo.slot.width[{#ILO.IDX}]
+        delay: '0'
+        history: 7d
+        value_type: CHAR
+        description: 'Ширина слота расширения {#ILO.LABEL} (`width`).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: свойство `width` цели {#ILO.PATH}.'
+        master_item:
+          key: ssh.run[ilo.system,{$ILO.IP},{$ILO.PORT}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var rows = JSON.parse(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].path === '{#ILO.PATH}') {\n        var p\
+            \ = rows[i].props || {};\n        return typeof p['width'] === 'undefined' ? '' : String(p['width']);\n    }\n}\nreturn '';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#ILO.IDX}'
+      trigger_prototypes: []
+    dashboards:
+    - uuid: aa598c342d0f4c1fa7427b927b9f2bd7
+      name: StoreOnce 2620
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: ILO2620_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Система
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Модель, серийный номер, прошивка и число логических процессоров
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.name
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.serial
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.firmware.version
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.processors
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+        - type: item
+          name: Аппаратное состояние
+          x: '0'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Обобщённое состояние, память и проблемы компонентов
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.health
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.memory.total
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.memory.modules
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.hardware.problems
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+        - type: item
+          name: Журнал IML
+          x: '12'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Критические/некритические записи и последняя запись IML
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.log.critical.count
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.log.noncritical.count
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.log.latest
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+        - type: item
+          name: iLO management
+          x: '0'
+          y: '14'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Прошивка, MAC и IPv4 management-интерфейса iLO
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.map.firmware.version
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.map.mac
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.map.ipv4
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+        - type: item
+          name: Питание
+          x: '12'
+          y: '14'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Режим, ограничение и режим управления питанием
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.power.reg
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.power.cap
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 2620 by SSH
+              key: ilo.system.power.mode
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce 2620 by SSH
+    - tag: version
+      value: '20261208'
+    macros:
+    - macro: '{$ILO.IP}'
+      description: IP-адрес management-интерфейса iLO. Задаётся на хосте. (строка, IPv4)
+    - macro: '{$ILO.PORT}'
+      value: '22'
+      description: Порт SSH iLO. (число, 22)
+    - macro: '{$ILO.USER}'
+      description: Имя учётной записи iLO. (строка, Administrator)
+    - macro: '{$ILO.PASSWORD}'
+      type: SECRET_TEXT
+      description: Пароль iLO. Секретный макрос; значение задаётся на хосте или в шаблоне. (секретная строка)
+    - macro: '{$ILO.SYSTEM.INTERVAL}'
+      value: 5m
+      description: Интервал опроса полного дерева `/system1`, включая журнал IML. (время, 5m)
+    - macro: '{$ILO.MAP.INTERVAL}'
+      value: 15m
+      description: Интервал опроса `/map1` (iLO). (время, 15m)
+    - macro: '{$ILO.SYSTEM.TIMEOUT}'
+      value: 600s
+      description: Таймаут SSH-запроса `show -all /system1`; увеличен для журнала IML. (время, 600s)
+    - macro: '{$ILO.MAP.TIMEOUT}'
+      value: 180s
+      description: Таймаут SSH-запроса `show -all /map1`. (время, 180s)
+    - macro: '{$ILO.ROOT}'
+      value: /system1
+      description: Корневая цель iLO для `show -all`. (строка, /system1)
+    - macro: '{$ILO.NODATA.TIME}'
+      value: 30m
+      description: Время без данных для события недоступности; не меньше трёх интервалов опроса системы. (время, 30m)
+    - macro: '{$ILO.POLL.ERR}'
+      value: '0'
+      description: Код результата проверки ответа, при котором формируется событие ошибки. (число, 0)
+    - macro: '{$ILO.STATUS.OK}'
+      value: '1'
+      description: Код состояния ok в value map `iLO status`. (число, 1)
+    - macro: '{$ILO.STATUS.WARN}'
+      value: '2'
+      description: Код состояния warning/degraded в value map `iLO status`. (число, 2)
+    - macro: '{$ILO.STATUS.FAILED}'
+      value: '3'
+      description: Код состояния critical/failed в value map `iLO status`. (число, 3)
+    valuemaps:
+    - uuid: dedde4744977494ba3201943df986a22
+      name: iLO status
+      mappings:
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: ok
+      - value: '2'
+        newvalue: warning
+      - value: '3'
+        newvalue: critical
+  triggers:
+  - uuid: d16895a71d3f4535adb8fff43bd31351
+    expression: nodata(/DEV HP StoreOnce 2620 by SSH/ilo.system.poll,{$ILO.NODATA.TIME})=1
+    name: 'iLO: Нет данных'
+    priority: DISASTER
+    description: 'От элемента `iLO: System: Poll status` не поступало данных более {$ILO.NODATA.TIME}. Триггер переходит в состояние ОК автоматически
+      при возобновлении опроса.
+
+
+      Значение события:
+
+      Zabbix не может получить ответ iLO по SSH: неверны {$ILO.IP}/{$ILO.PORT}, учётные данные {$ILO.USER}, устройство недоступно или CLI не поддерживает
+      неинтерактивное выполнение. Без данных невозможно оценить состояние серверного узла.'
+    tags:
+    - tag: scope
+      value: avail
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: Нет данных более {$ILO.NODATA.TIME}
+  - uuid: 666ca12d9cb74293ad212a901c03f4c0
+    expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.system.poll)={$ILO.POLL.ERR}
+    name: 'iLO: Ошибка получения данных'
+    priority: HIGH
+    description: 'Команда `show -all {$ILO.ROOT}` выполнена, но ответ не распознан или корневая цель не содержит обязательных свойств `name`/`number`.
+      Триггер переходит в состояние ОК после успешного разбора ответа.
+
+
+      Значение события:
+
+      CLI iLO вернула ошибку, пустой/оборванный ответ или изменился формат вывода. Проверьте права учётной записи, версию прошивки iLO и значение
+      {$ILO.SYSTEM.TIMEOUT}.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Результат проверки: {ITEM.LASTVALUE1}'
+  - uuid: 8fa741912b4641b3a4e649103b515ce4
+    expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.critical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.number)>0
+      and last(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.severity)="Critical")
+    name: 'iLO: Журнал IML: Новое критическое событие'
+    priority: HIGH
+    description: 'В журнале IML появилась новая запись с важностью `Critical`: увеличилось количество критических записей или последняя запись
+      журнала имеет важность `Critical`. Триггер переходит в состояние ОК автоматически после следующего опроса, если новых критических записей
+      нет.
+
+
+      Значение события:
+
+      Критическое событие оборудования или серверного узла. Проверьте последнюю запись в элементе `iLO: Log: Latest record` и состояние соответствующего
+      компонента. Если журнал переполнен и старые записи вытесняются, срабатывание обеспечивается по изменению номера последней записи.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Критических записей: {ITEM.LASTVALUE1}; последняя запись: {ITEM.LASTVALUE2}'
+  - uuid: 707ef021e00243a8a5fd426b60cf29e6
+    expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.noncritical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.number)>0
+      and (last(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.severity)="NonCritical" or last(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.severity)="Warning"))
+    name: 'iLO: Журнал IML: Новое некритическое событие'
+    priority: WARNING
+    description: 'В журнале IML появилась новая запись с важностью `NonCritical`/`Warning`. Триггер переходит в состояние ОК автоматически после
+      следующего опроса, если новых некритических записей нет.
+
+
+      Значение события:
+
+      Некритическое событие оборудования: деградация, предупреждение о питании, дисках или охлаждении. Проверьте последнюю запись IML; событие
+      может предшествовать отказу. Триггер зависит от критического триггера журнала IML, чтобы не создавать вторичное событие при критическом
+      отказе.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Некритических записей: {ITEM.LASTVALUE1}; последняя запись: {ITEM.LASTVALUE2}'
+    dependencies:
+    - name: 'iLO: Журнал IML: Новое критическое событие'
+      expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.critical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.number)>0
+        and last(/DEV HP StoreOnce 2620 by SSH/ilo.log.latest.severity)="Critical")
+  - uuid: e568e8997c13487ba102b994d9cacc0a
+    expression: last(/DEV HP StoreOnce 2620 by SSH/ilo.map.poll)={$ILO.POLL.ERR}
+    name: 'iLO: Management: Ошибка получения данных'
+    priority: HIGH
+    description: 'Команда `show -all /map1` выполнена, но ответ не распознан или корневая цель `/map1` не получена. Триггер переходит в состояние
+      ОК после успешного разбора ответа.
+
+
+      Значение события:
+
+      CLI iLO вернула ошибку или пустой ответ. Проверьте права учётной записи, доступность команды `show -all /map1` и значение {$ILO.MAP.TIMEOUT}.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Результат проверки: {ITEM.LASTVALUE1}'
+  - uuid: 9dec43121325441fa5d380b4d69141b7
+    expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.critical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.number)>0
+      and last(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.severity)="Critical")
+    name: 'iLO: Management: Новое критическое событие'
+    priority: HIGH
+    description: 'В журнале событий iLO появилась новая запись с важностью `Critical`. Триггер переходит в состояние ОК автоматически после следующего
+      опроса, если новых критических записей нет.
+
+
+      Значение события:
+
+      Критическое событие контроллера iLO или management-интерфейса. Проверьте журнал iLO и доступность management-сети.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Критических записей: {ITEM.LASTVALUE1}; последняя запись: {ITEM.LASTVALUE2}'
+  - uuid: 196c337274c542ceafb19863361fb084
+    expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.noncritical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.number)>0
+      and (last(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.severity)="NonCritical" or last(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.severity)="Warning"))
+    name: 'iLO: Management: Новое некритическое событие'
+    priority: WARNING
+    description: 'В журнале событий iLO появилась новая запись с важностью `NonCritical`/`Warning`. Триггер переходит в состояние ОК автоматически
+      после следующего опроса.
+
+
+      Значение события:
+
+      Некритическое событие iLO. Проверьте журнал управления; событие может указывать на проблемы сети или контроллера.'
+    tags:
+    - tag: scope
+      value: error
+    - tag: SOK
+      value: HW
+    manual_close: 'YES'
+    opdata: 'Некритических записей: {ITEM.LASTVALUE1}; последняя запись: {ITEM.LASTVALUE2}'
+    dependencies:
+    - name: 'iLO: Management: Новое критическое событие'
+      expression: (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.critical.count)>0) or (change(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.number)>0
+        and last(/DEV HP StoreOnce 2620 by SSH/ilo.map.eventlog.latest.severity)="Critical")

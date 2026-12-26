@@ -1,0 +1,2282 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 42f6d7065785401ea0e32525aa1b8513
+    name: Templates/Community/2620
+  templates:
+  - uuid: 852c1591d89c49a5a4d81f50611242be
+    template: DEV HP StoreOnce 2620 by SSH - CLI
+    name: DEV HP StoreOnce 2620 by SSH - CLI
+    description: 'Назначение шаблона:
+
+      Мониторинг СХД HPE StoreOnce 2620 по SSH с использованием штатного CLI StoreOnce. Предназначен для ПО 3.5.0-1302.1 (и совместимых 3.x/4.x).
+      Собирает состояние системы и service set''ов, ёмкость и дедупликацию библиотек VTL, события, инвентарные данные, верхний уровень дерева
+      оборудования и плоский список проблем.
+
+
+      Требования шаблона:
+
+      SSH-интерфейс хоста должен указывать на management-IP StoreOnce (например, 192.0.2.10), а не на iLO. SSH-порт задаётся макросом {$STORONCE.SSH.PORT}
+      (по умолчанию 22). Учётная запись {$STORONCE.SSH.USER}/{$STORONCE.SSH.PASSWORD} должна иметь права Operator/Administrator и допускать неинтерактивное
+      выполнение команд (`ssh <user>@<storeonce-ip> "system show status"`). Для ПО 3.x используется команда `serviceset show status`; для 4.x
+      переопределите {$STORONCE.CMD.SERVICE.STATUS} на `service show status`. Если CLI включает paging или требует TTY, элементы станут неподдерживаемыми
+      — тогда нужен expect-скрипт на Zabbix server/proxy, шаблон его не заменяет.
+
+
+      Все команды CLI вынесены в макросы {$STORONCE.CMD.*}: при отличиях в 3.5.0 их можно изменить на хосте без правки элементов. Сырые ответы
+      хранятся в элементах `(raw)` (history 0) и доступны для диагностики; если парсер не распознал формат, сработает триггер ошибки, а raw-элемент
+      покажет фактический вывод.
+
+
+      Ограничения:
+
+      Zabbix 7.0 не поддерживает вложенное LLD, поэтому дочерние уровни оборудования (полки, контроллеры, диски, БП, вентиляторы) отдельными элементами
+      не обнаруживаются. Их проблемы отслеживаются триггером по `hardware show problems`. Для полного дерева нужен Zabbix 7.4+ или внешний рекурсивный
+      сборщик.'
+    groups:
+    - name: Templates/Community/2620
+    items:
+    - uuid: 664e0716ec4a4213a46da423914e919c
+      name: 'StoreOnce: System: Config (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.system.config,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.INVENTORY.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.SYSTEM.CONFIG}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `system show config`: идентификатор кластера и описание (имя) системы. История не хранится; данные
+        используются зависимыми инвентарными элементами.
+
+
+        Получение метрики:
+
+        SSH-команда `system show config`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: b6a20dc297f34077a72093680b17efce
+      name: 'StoreOnce: System: Status (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.system.status,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.SYSTEM.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.SYSTEM.STATUS}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `system show status`: состояние системы, отформатированная ёмкость и состояние service set''ов.
+        История не хранится; данные используются зависимыми элементами.
+
+
+        Получение метрики:
+
+        SSH-команда `system show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: 880286735eee472fa7f6aaf1d1fcc370
+      name: 'StoreOnce: Service sets: Status (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.SERVICE.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.SERVICE.STATUS}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды состояния service set''ов. Команда задаётся макросом {$STORONCE.CMD.SERVICE.STATUS}: в ПО 4.x
+        используется `service show status`, в ПО 3.x — `serviceset show status`. Формат вывода обеих команд одинаков. История не хранится.
+
+
+        Получение метрики:
+
+        SSH-команда `{$STORONCE.CMD.SERVICE.STATUS}`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: b4ac05988ba24fd7a7617b996a18ab27
+      name: 'StoreOnce: Hardware: Status (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.hardware.status,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.HW.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.HARDWARE.STATUS}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `hardware show status` — верхний уровень дерева оборудования StoreOnce (couplet, узлы, MSA, коммутаторы).
+        История не хранится; данные используются правилами LLD и зависимыми элементами.
+
+
+        Получение метрики:
+
+        SSH-команда `hardware show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: 239c8df65d4647c0a3fff065cc347699
+      name: 'StoreOnce: Hardware: Problems (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.hardware.problems,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.PROBLEMS.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.HARDWARE.PROBLEMS}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `hardware show problems` — плоский список проблемных аппаратных компонентов с типом и путём.
+        История не хранится.
+
+
+        Получение метрики:
+
+        SSH-команда `hardware show problems`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: 7cb8abbd99e143a2a6c806c1cd6c0901
+      name: 'StoreOnce: Alerts (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.alerts,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.ALERTS.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.ALERTS}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `alerts show numofevents 100` — последние события StoreOnce уровня ALERT, WARN и INFO. История
+        не хранится.
+
+
+        Получение метрики:
+
+        SSH-команда `alerts show numofevents 100`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: 75d917d9269445d9a2adb25bb3505b5f
+      name: 'StoreOnce: VTL: Capacity (raw)'
+      type: SSH
+      key: ssh.run[storeonce.raw.vtl.capacity,,{$STORONCE.SSH.PORT}]
+      delay: '{$STORONCE.CAPACITY.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      params: '{$STORONCE.CMD.VTL.CAPACITY}'
+      username: '{$STORONCE.SSH.USER}'
+      password: '{$STORONCE.SSH.PASSWORD}'
+      description: 'Необработанный вывод команды `vtl show capacity` — занятое место, объём пользовательских данных и коэффициент дедупликации
+        по библиотекам VTL. История не хранится.
+
+
+        Получение метрики:
+
+        SSH-команда `vtl show capacity`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+      timeout: '{$STORONCE.SSH.TIMEOUT}'
+    - uuid: aa06cd37d7a94aeea7d45061564b957d
+      name: 'StoreOnce: System: Poll status'
+      type: DEPENDENT
+      key: storeonce.system.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.system.status,,{$STORONCE.SSH.PORT}]
+      description: 'Результат проверки доступности CLI StoreOnce по SSH и корректности ответа на команду `system show status`.
+
+
+        Значения метрики:
+
+        1 — команда выполнена, ответ распознан; 0 — команда не выполнена или ответ не распознан.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: анализ вывода `system show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var t = String(value);
+
+          if (/Command Failed|not found|invalid command/i.test(t)) { return ''0''; }
+
+          if (/Formatted|Service Sets Status|Storage Set|Status/i.test(t)) { return ''1''; }
+
+          return ''0'';
+
+          '
+      triggers:
+      - uuid: e7b273d8af034899a8765cb60e8c6f9e
+        expression: nodata(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll,{$STORONCE.NODATA.TIME})=1
+        name: 'StoreOnce: Нет данных о состоянии системы (CLI)'
+        priority: DISASTER
+        description: 'От элемента `StoreOnce: System: Poll status` не поступало данных более {$STORONCE.NODATA.TIME}. Триггер переходит в состояние
+          Ок при возобновлении поступления данных.
+
+
+          Значение события:
+
+          Zabbix не может получить ответ на команду `system show status` по SSH: устройство недоступно, неверны учётные данные SSH, CLI не поддерживает
+          неинтерактивное выполнение команд или ответ не распознан. В этот период состояние системы и service set''ов не контролируется.'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+      - uuid: 57a4641d56004c27a680c5b71b169a3b
+        expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll)={$STORONCE.POLL.ERR}
+        name: 'StoreOnce: Ошибка получения состояния системы (CLI)'
+        priority: HIGH
+        description: 'Команда `system show status` выполнена, но ответ не распознан (значение 0). Триггер переходит в состояние Ок, когда команда
+          снова возвращает распознанный ответ (значение 1).
+
+
+          Значение события:
+
+          SSH-соединение установлено, но CLI StoreOnce вернула ошибку или неожиданный формат вывода. Возможные причины: недостаточные права учётной
+          записи, изменение синтаксиса команды в прошивке, включённый постраничный вывод или блокировка сеанса. Мониторинг состояния системы недостоверен.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+    - uuid: 80a2014f7cf64587a7348f2728437554
+      name: 'StoreOnce: Hardware: Poll status'
+      type: DEPENDENT
+      key: storeonce.hardware.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.hardware.status,,{$STORONCE.SSH.PORT}]
+      description: 'Результат проверки корректности ответа на команду `hardware show status`.
+
+
+        Значения метрики:
+
+        1 — команда выполнена, ответ распознан; 0 — команда не выполнена или ответ не распознан.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: анализ вывода `hardware show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var t = String(value);
+
+          if (/Command Failed|not found|invalid command/i.test(t)) { return ''0''; }
+
+          if (/Dev-id|dev-id|StatusText/i.test(t)) { return ''1''; }
+
+          return ''0'';
+
+          '
+      triggers:
+      - uuid: f7431fe2db994b2ca179c476a747e033
+        expression: nodata(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hardware.poll,{$STORONCE.NODATA.TIME})=1
+        name: 'StoreOnce: Нет данных о состоянии оборудования (CLI)'
+        priority: DISASTER
+        description: 'От элемента `StoreOnce: Hardware: Poll status` не поступало данных более {$STORONCE.NODATA.TIME}. Триггер переходит в состояние
+          Ок при возобновлении поступления данных.
+
+
+          Значение события:
+
+          Zabbix не может получить ответ на команду `hardware show status` по SSH. Состояние дисков, полок, контроллеров, блоков питания и вентиляторов
+          не контролируется. Проверьте доступность устройства, SSH-интерфейс и права учётной записи.'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        dependencies:
+        - name: 'StoreOnce: Нет данных о состоянии системы (CLI)'
+          expression: nodata(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll,{$STORONCE.NODATA.TIME})=1
+      - uuid: b104639b6e244b7eab43db767f833e4c
+        expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hardware.poll)={$STORONCE.POLL.ERR}
+        name: 'StoreOnce: Ошибка получения состояния оборудования (CLI)'
+        priority: HIGH
+        description: 'Команда `hardware show status` выполнена, но ответ не распознан (значение 0). Триггер переходит в состояние Ок, когда команда
+          снова возвращает распознанный ответ (значение 1).
+
+
+          Значение события:
+
+          CLI StoreOnce вернула ошибку или неожиданный формат вывода команды `hardware show status`. Обнаружение аппаратных компонентов и дисков
+          может быть неполным. Проверьте версию прошивки и права учётной записи.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        dependencies:
+        - name: 'StoreOnce: Ошибка получения состояния системы (CLI)'
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll)={$STORONCE.POLL.ERR}
+    - uuid: 36eda9053f1b4e60a37f3676777c80b7
+      name: 'StoreOnce: Service sets: Poll status'
+      type: DEPENDENT
+      key: storeonce.service.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+      description: 'Результат проверки корректности ответа на команду состояния service set''ов (задаётся макросом {$STORONCE.CMD.SERVICE.STATUS}).
+
+
+        Значения метрики:
+
+        1 — команда выполнена, хотя бы один service set распознан; 0 — команда не выполнена или ответ не распознан.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: поиск строк `Service Set N` в выводе `service show status` / `serviceset show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var t = String(value);
+
+          if (/Command Failed|not found|invalid command/i.test(t)) { return ''0''; }
+
+          if (/Service\s+Set\s+\d+/i.test(t)) { return ''1''; }
+
+          return ''0'';
+
+          '
+      triggers:
+      - uuid: fe1d77a797204c89a225131777a93016
+        expression: nodata(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.poll,{$STORONCE.NODATA.TIME})=1
+        name: 'StoreOnce: Нет данных о состоянии service set''ов (CLI)'
+        priority: DISASTER
+        description: 'От элемента `StoreOnce: Service sets: Poll status` не поступало данных более {$STORONCE.NODATA.TIME}. Триггер переходит
+          в состояние Ок при возобновлении поступления данных.
+
+
+          Значение события:
+
+          Zabbix не может получить ответ на команду состояния service set''ов по SSH: устройство недоступно, неверны учётные данные, команда из
+          {$STORONCE.CMD.SERVICE.STATUS} не поддерживается прошивкой или CLI не допускает неинтерактивное выполнение. Состояние service set''ов
+          и их компонентов не контролируется.'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        dependencies:
+        - name: 'StoreOnce: Нет данных о состоянии системы (CLI)'
+          expression: nodata(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll,{$STORONCE.NODATA.TIME})=1
+      - uuid: caf6a2be7cf3443aafbe254710655b78
+        expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.poll)={$STORONCE.POLL.ERR}
+        name: 'StoreOnce: Ошибка получения состояния service set''ов (CLI)'
+        priority: HIGH
+        description: 'Команда состояния service set''ов выполнена, но ни один service set не распознан (значение 0). Триггер переходит в состояние
+          Ок, когда команда снова возвращает распознанный ответ (значение 1).
+
+
+          Значение события:
+
+          CLI StoreOnce вернула ошибку или неожиданный формат вывода `service show status` / `serviceset show status`. Состояние service set''ов
+          и их компонентов не контролируется. Проверьте синтаксис команды в {$STORONCE.CMD.SERVICE.STATUS}, версию прошивки и права учётной записи.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        dependencies:
+        - name: 'StoreOnce: Ошибка получения состояния системы (CLI)'
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.system.poll)={$STORONCE.POLL.ERR}
+    - uuid: 7e6e6d3b3b48493fa9dd59346cb286ae
+      name: 'StoreOnce: Cluster: ID'
+      type: DEPENDENT
+      key: storeonce.cluster.id
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.system.config,,{$STORONCE.SSH.PORT}]
+      description: 'Идентификатор кластера StoreOnce. Используется для идентификации СХД и группировки событий.
+
+
+        Значения метрики:
+
+        Строка — идентификатор кластера; пустая строка, если команда не вернула значение.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: строка `CLUSTER ID:` из вывода `system show config`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var m = String(value).match(/CLUSTER\s*ID\s*:\s*(\S+)/i);
+
+          return m ? m[1] : '''';
+
+          '
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: 150fce554b0a41a5af7860122016ac33
+      name: 'StoreOnce: System: Name'
+      type: DEPENDENT
+      key: storeonce.system.name
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.system.config,,{$STORONCE.SSH.PORT}]
+      description: 'Описание (имя) системы StoreOnce, заданное администратором.
+
+
+        Значения метрики:
+
+        Строка — имя системы; пустая строка, если команда не вернула значение.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: строка `Description:` (или `D2D appliance name:`) из вывода `system show config`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var m = String(value).match(/(?:D2D\s+appliance\s+name|Appliance\s+name|Description)\s*:\s*([^\r\n]+)/i);
+
+          return m ? m[1].replace(/^\s+|\s+$/g, '''') : '''';
+
+          '
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: e176713ccf9c46b0adc98fa9ddacfbc9
+      name: 'StoreOnce: System: Capacity formatted'
+      type: DEPENDENT
+      key: storeonce.system.capacity.text
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.system.status,,{$STORONCE.SSH.PORT}]
+      description: 'Отформатированная ёмкость системы в виде, который возвращает CLI (например, `Formatted 3,659.88GB`).
+
+
+        Значения метрики:
+
+        Строка — значение из вывода `system show status`; пустая строка, если ёмкость ещё не отформатирована.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: строка `Formatted ...` из вывода `system show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - '
+
+          var m = String(value).match(/Formatted\s+([\d.,]+\s*(?:PB|TB|GB|MB|KB|B))/i);
+
+          return m ? m[1].replace(/\s+/g, '' '') : '''';
+
+          '
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: f5a0d1ff66f14895a9cb6e8dde03e077
+      name: 'StoreOnce: System: Capacity'
+      type: DEPENDENT
+      key: storeonce.system.capacity
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.system.status,,{$STORONCE.SSH.PORT}]
+      description: 'Отформатированная ёмкость системы в байтах.
+
+
+        Значения метрики:
+
+        Целое число байт; 0 — ёмкость ещё не отформатирована или не распознана.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: преобразование строки `Formatted N,NNN.NNGB` из вывода `system show status` в байты (1 KB = 1024 B).'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction soBytes(s) {\n    var m = String(s).match(/([\\d.,]+)\\s*(PB|TB|GB|MB|KB|B)/i);\n    if (!m) { return 0; }\n    var n =\
+          \ parseFloat(m[1].replace(/,/g, ''));\n    if (isNaN(n)) { return 0; }\n    var u = m[2].toUpperCase();\n    var mult = {B: 1, KB: 1024,\
+          \ MB: 1048576, GB: 1073741824, TB: 1099511627776, PB: 1125899906842624};\n    return Math.round(n * mult[u]);\n}\n\nvar m = String(value).match(/Formatted\\\
+          s+([\\d.,]+)\\s*(PB|TB|GB|MB|KB|B)/i);\nreturn m ? String(soBytes(m[1] + ' ' + m[2])) : '0';\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+    - uuid: 10879dfb4a404d00a22a6af86adfeec2
+      name: 'StoreOnce: System: Service sets summary'
+      type: DEPENDENT
+      key: storeonce.system.service.sets
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.system.status,,{$STORONCE.SSH.PORT}]
+      description: 'Сводка состояний service set''ов из вывода `system show status`.
+
+
+        Значения метрики:
+
+        Строка вида `Set 1: Running; Set 2: Not Started`; пустая строка, если service set''ы не найдены.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: строки `Set N <статус>` из вывода `system show status`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: service
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar out = [];\nvar re = /^\\s*Set\\s+(\\d+)\\s+(Running|Not Running|Not\
+          \ Started|Initializing|Starting|Terminating|Stopping|Stopped|Fault|FailedToInitialize)\\s*$/i;\nfor (var i = 0; i < lines.length; i++)\
+          \ {\n    var m = lines[i].match(re);\n    if (m) { out.push('Set ' + m[1] + ': ' + m[2]); }\n}\nreturn out.join('; ');\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: 4f3580a902b84655a3f37edc06291fae
+      name: 'StoreOnce: Hardware: Problems count'
+      type: DEPENDENT
+      key: storeonce.hardware.problems.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.hardware.problems,,{$STORONCE.SSH.PORT}]
+      description: 'Количество проблемных аппаратных компонентов в выводе `hardware show problems`.
+
+
+        Значения метрики:
+
+        0 — проблем не обнаружено (норма); больше 0 — есть компоненты в состоянии warn, down или failure.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт строк с статусом `warn`, `down`, `failure`, `degraded` или `failed` и типом оборудования.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar n = 0;\nfor (var i = 0; i < lines.length; i++) {\n    if (/^\\s*\\\
+          S+\\s+(warn|down|failure|degraded|failed)\\s+[A-Z_]{3,}\\s+/i.test(lines[i])) { n++; }\n}\nreturn String(n);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      triggers:
+      - uuid: 8f5700cadd9e4da9a92aa3c523b07f4c
+        expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hardware.problems.count)>{$STORONCE.HW.PROBLEMS.MAX}
+        name: 'StoreOnce: Обнаружены проблемы оборудования (CLI)'
+        priority: WARNING
+        description: 'Обнаружено {ITEM.LASTVALUE1} проблемных компонентов (порог: более {$STORONCE.HW.PROBLEMS.MAX}). Триггер переходит в состояние
+          Ок, когда количество проблемных компонентов возвращается к нулю.
+
+
+          Значение события:
+
+          В плоском списке проблем оборудования есть компоненты в состоянии warn, down, failure, degraded или failed. Список может содержать проблемы,
+          не отражённые в дереве `hardware show status`, поэтому событие дополняет триггеры состояния компонентов. Проверьте элемент `StoreOnce:
+          Hardware: Problems` и состояние устройства в интерфейсе управления StoreOnce.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+    - uuid: 4885e405f1d34f28ab1e5bd339c68705
+      name: 'StoreOnce: Hardware: Problems'
+      type: DEPENDENT
+      key: storeonce.hardware.problems.text
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.hardware.problems,,{$STORONCE.SSH.PORT}]
+      description: 'Список проблемных аппаратных компонентов из вывода `hardware show problems`.
+
+
+        Значения метрики:
+
+        Строки с идентификатором компонента, статусом, типом и путём; пустая строка, если проблем нет.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: фильтрация строк вывода `hardware show problems`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar out = [];\nfor (var i = 0; i < lines.length; i++) {\n    if (/^\\\
+          s*\\S+\\s+(warn|down|failure|degraded|failed)\\s+[A-Z_]{3,}\\s+/i.test(lines[i])) {\n        out.push(lines[i].replace(/^\\s+|\\s+$/g,\
+          \ ''));\n    }\n}\nreturn out.join('\\n');\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: 00d7320183694d86a3a9497361e1a903
+      name: 'StoreOnce: Alerts: ALERT count'
+      type: DEPENDENT
+      key: storeonce.alerts.alert.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.alerts,,{$STORONCE.SSH.PORT}]
+      description: 'Количество событий уровня ALERT в последних 100 событиях StoreOnce.
+
+
+        Значения метрики:
+
+        Целое число; 0 — событий уровня ALERT нет.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт строк уровня ALERT в выводе `alerts show numofevents 100`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar n = 0;\nfor (var i = 0; i < lines.length; i++) {\n    var m = lines[i].match(/^\\\
+          s*\\d+\\s+.*?\\b(ALERT|WARN|INFO)\\b/);\n    if (m && m[1] === 'ALERT') { n++; }\n}\nreturn String(n);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+    - uuid: ecf1e49751684107a6a84dc0eaf89556
+      name: 'StoreOnce: Alerts: WARN count'
+      type: DEPENDENT
+      key: storeonce.alerts.warn.count
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      master_item:
+        key: ssh.run[storeonce.raw.alerts,,{$STORONCE.SSH.PORT}]
+      description: 'Количество событий уровня WARN в последних 100 событиях StoreOnce.
+
+
+        Значения метрики:
+
+        Целое число; 0 — событий уровня WARN нет.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: подсчёт строк уровня WARN в выводе `alerts show numofevents 100`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar n = 0;\nfor (var i = 0; i < lines.length; i++) {\n    var m = lines[i].match(/^\\\
+          s*\\d+\\s+.*?\\b(ALERT|WARN|INFO)\\b/);\n    if (m && m[1] === 'WARN') { n++; }\n}\nreturn String(n);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+    - uuid: 1c1660c0185f4aa1abbac7aee1d6e9e4
+      name: 'StoreOnce: Alerts: Events'
+      type: DEPENDENT
+      key: storeonce.alerts.events
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      master_item:
+        key: ssh.run[storeonce.raw.alerts,,{$STORONCE.SSH.PORT}]
+      description: 'Последние события StoreOnce уровней ALERT, WARN и INFO.
+
+
+        Значения метрики:
+
+        Многострочный текст — события с идентификатором, временем, уровнем и описанием; пустая строка, если событий нет.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: фильтрация строк вывода `alerts show numofevents 100`.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nvar lines = String(value).replace(/\\r/g, '').split('\\n');\nvar out = [];\nfor (var i = 0; i < lines.length; i++) {\n    if (/^\\\
+          s*\\d+\\s+.*?\\b(ALERT|WARN|INFO)\\b/.test(lines[i])) {\n        out.push(lines[i].replace(/^\\s+|\\s+$/g, ''));\n    }\n}\nreturn out.join('\\\
+          n');\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    discovery_rules:
+    - uuid: 7884e94590bd40bca88c2f843fe30f2f
+      name: 'StoreOnce: Hardware'
+      type: DEPENDENT
+      key: storeonce.hw.lld
+      delay: '0'
+      description: 'Обнаружение аппаратных компонентов верхнего уровня по выводу `hardware show status`.
+
+
+        Создаёт элементы состояния, детальной информации и инвентаря для каждого компонента верхнего уровня (couplet, узел, СХД, внутренний коммутатор).
+        Вложенный опрос дочерних компонентов в Zabbix 7.0 не используется: проблемы дочерних уровней (полки, контроллеры, диски, БП, вентиляторы)
+        отслеживаются триггером по `hardware show problems`.'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction soParseHw(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '');\n\
+          \    var lines = t.split('\\n');\n    var rows = [];\n    var seen = {};\n    var reNew = /^(\\s*)(?:-\\s+)?(.+?)\\s{2,}([0-9A-Za-z][0-9A-Za-z_.:-]*)\\\
+          s{2,}(OK|DEGRADED|FAILED|MISSING|UP|DOWN|WARN|UNKNOWN|FAILURE)\\s*$/i;\n    var reOld = /^(\\s*)(?:-\\s+)?([0-9A-Za-z][0-9A-Za-z_.:-]*)\\\
+          s+(OK|DEGRADED|FAILED|MISSING|UP|DOWN|WARN|UNKNOWN|FAILURE)\\s*$/i;\n    for (var i = 0; i < lines.length; i++) {\n        var line\
+          \ = lines[i];\n        if (!line || /^\\s*$/.test(line)) { continue; }\n        if (/^\\s*(Name\\s+Dev-id|dev-id\\s+Status|[-]{3,}|Command\\\
+          s+(Successful|Failed))/i.test(line)) { continue; }\n        if (/Command Failed|not found|invalid command/i.test(line)) { continue;\
+          \ }\n        var m = line.match(reNew);\n        var name, id, st, indent;\n        if (m) {\n            indent = m[1].length;\n  \
+          \          name = m[2].replace(/^\\s+|\\s+$/g, '');\n            id = m[3];\n            st = m[4].toLowerCase();\n        } else {\n\
+          \            m = line.match(reOld);\n            if (!m) { continue; }\n            indent = m[1].length;\n            id = m[2];\n\
+          \            name = id;\n            st = m[3].toLowerCase();\n        }\n        if (!id) { continue; }\n        var k = id.toLowerCase();\n\
+          \        if (seen[k]) { continue; }\n        seen[k] = 1;\n        var code = 0;\n        if (st === 'ok' || st === 'up') { code = 1;\
+          \ }\n        else if (st === 'degraded' || st === 'warn' || st === 'unknown') { code = 2; }\n        else if (st === 'failed' || st\
+          \ === 'down' || st === 'failure') { code = 3; }\n        else if (st === 'missing') { code = 4; }\n        rows.push({indent: indent,\
+          \ name: name, id: id, status: code});\n    }\n    return rows;\n}\nfunction soIdx(id) { return String(id).replace(/[^A-Za-z0-9_.-]/g,\
+          \ '_'); }\nfunction soShort(id) { var s = String(id); return s.length > 12 ? s.slice(-6) : s; }\nfunction soMinIndent(rows) {\n    var\
+          \ m = null;\n    for (var i = 0; i < rows.length; i++) {\n        if (m === null || rows[i].indent < m) { m = rows[i].indent; }\n  \
+          \  }\n    return m === null ? 0 : m;\n}\nfunction soHwRows(value, level) {\n    var rows = soParseHw(value);\n    var min = soMinIndent(rows);\n\
+          \    var out = [];\n    for (var i = 0; i < rows.length; i++) {\n        var r = rows[i];\n        // Уровень 1 — компоненты с минимальным\
+          \ отступом (верх дерева).\n        // Дочерние уровни — всё, что вложено глубже (сам родитель в выводе\n        // hardware show status\
+          \ <dev-id> тоже присутствует с минимальным отступом).\n        if (level === 1 && r.indent !== min) { continue; }\n        if (level\
+          \ > 1 && r.indent <= min) { continue; }\n        out.push(r);\n    }\n    return out;\n}\n\nvar rows = soHwRows(value, 1);\nvar res\
+          \ = [];\nfor (var i = 0; i < rows.length; i++) {\n    res.push({\n        '{#DEV_ID}': rows[i].id,\n        '{#DEV_NAME}': rows[i].name,\n\
+          \        '{#IDX}': soIdx(rows[i].id),\n        '{#SHORT}': soShort(rows[i].id),\n        '{#STATUS}': String(rows[i].status)\n    });\n\
+          }\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 6b718219f9804908ae07bd3e587e83a4
+        name: 'StoreOnce: Hardware: Status [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.status[{#IDX}]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.hardware.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          1 — ok (норма); 2 — degraded (деградация); 3 — failed (отказ); 4 — missing (компонент отсутствует); 0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор вывода SSH-команды `hardware show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseHw(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '');\n\
+            \    var lines = t.split('\\n');\n    var rows = [];\n    var seen = {};\n    var reNew = /^(\\s*)(?:-\\s+)?(.+?)\\s{2,}([0-9A-Za-z][0-9A-Za-z_.:-]*)\\\
+            s{2,}(OK|DEGRADED|FAILED|MISSING|UP|DOWN|WARN|UNKNOWN|FAILURE)\\s*$/i;\n    var reOld = /^(\\s*)(?:-\\s+)?([0-9A-Za-z][0-9A-Za-z_.:-]*)\\\
+            s+(OK|DEGRADED|FAILED|MISSING|UP|DOWN|WARN|UNKNOWN|FAILURE)\\s*$/i;\n    for (var i = 0; i < lines.length; i++) {\n        var line\
+            \ = lines[i];\n        if (!line || /^\\s*$/.test(line)) { continue; }\n        if (/^\\s*(Name\\s+Dev-id|dev-id\\s+Status|[-]{3,}|Command\\\
+            s+(Successful|Failed))/i.test(line)) { continue; }\n        if (/Command Failed|not found|invalid command/i.test(line)) { continue;\
+            \ }\n        var m = line.match(reNew);\n        var name, id, st, indent;\n        if (m) {\n            indent = m[1].length;\n\
+            \            name = m[2].replace(/^\\s+|\\s+$/g, '');\n            id = m[3];\n            st = m[4].toLowerCase();\n        } else\
+            \ {\n            m = line.match(reOld);\n            if (!m) { continue; }\n            indent = m[1].length;\n            id = m[2];\n\
+            \            name = id;\n            st = m[3].toLowerCase();\n        }\n        if (!id) { continue; }\n        var k = id.toLowerCase();\n\
+            \        if (seen[k]) { continue; }\n        seen[k] = 1;\n        var code = 0;\n        if (st === 'ok' || st === 'up') { code =\
+            \ 1; }\n        else if (st === 'degraded' || st === 'warn' || st === 'unknown') { code = 2; }\n        else if (st === 'failed' ||\
+            \ st === 'down' || st === 'failure') { code = 3; }\n        else if (st === 'missing') { code = 4; }\n        rows.push({indent: indent,\
+            \ name: name, id: id, status: code});\n    }\n    return rows;\n}\nfunction soIdx(id) { return String(id).replace(/[^A-Za-z0-9_.-]/g,\
+            \ '_'); }\nfunction soShort(id) { var s = String(id); return s.length > 12 ? s.slice(-6) : s; }\nfunction soMinIndent(rows) {\n  \
+            \  var m = null;\n    for (var i = 0; i < rows.length; i++) {\n        if (m === null || rows[i].indent < m) { m = rows[i].indent;\
+            \ }\n    }\n    return m === null ? 0 : m;\n}\nfunction soHwRows(value, level) {\n    var rows = soParseHw(value);\n    var min =\
+            \ soMinIndent(rows);\n    var out = [];\n    for (var i = 0; i < rows.length; i++) {\n        var r = rows[i];\n        // Уровень\
+            \ 1 — компоненты с минимальным отступом (верх дерева).\n        // Дочерние уровни — всё, что вложено глубже (сам родитель в выводе\n\
+            \        // hardware show status <dev-id> тоже присутствует с минимальным отступом).\n        if (level === 1 && r.indent !== min)\
+            \ { continue; }\n        if (level > 1 && r.indent <= min) { continue; }\n        out.push(r);\n    }\n    return out;\n}\n\nvar id\
+            \ = '{#DEV_ID}';\nvar rows = soParseHw(value);\nfor (var i = 0; i < rows.length; i++) {\n    if (rows[i].id === id) { return String(rows[i].status);\
+            \ }\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce hardware status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#DEV_ID}'
+        trigger_prototypes:
+        - uuid: a37ac18a1cbf439ea62eb00b79fd6c01
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hw.status[{#IDX}])={$STORONCE.HW.STATUS.FAILED:"{#DEV_NAME}"}
+          name: 'StoreOnce [{#DEV_NAME}]: Отказ аппаратного компонента (CLI)'
+          priority: DISASTER
+          description: 'Аппаратный компонент {#DEV_NAME} (Dev-id {#DEV_ID}) находится в состоянии failed (код {ITEM.LASTVALUE1}). Триггер переходит
+            в состояние Ок, когда компонент возвращается в состояние ok или degraded.
+
+
+            Значение события:
+
+            Отказ аппаратного компонента СХД StoreOnce. Для диска это означает потерю накопителя и возможное снижение отказоустойчивости RAID;
+            для контроллера, блока питания, вентилятора или полки — риск потери доступности данных. Требуется проверить состояние устройства в
+            интерфейсе управления StoreOnce и заменить компонент.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+        - uuid: b0cc79a216bd4a50aace6d8945b60308
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hw.status[{#IDX}])={$STORONCE.HW.STATUS.MISSING:"{#DEV_NAME}"}
+          name: 'StoreOnce [{#DEV_NAME}]: Отсутствует аппаратный компонент (CLI)'
+          priority: WARNING
+          description: 'Аппаратный компонент {#DEV_NAME} (Dev-id {#DEV_ID}) отсутствует (код {ITEM.LASTVALUE1}). Триггер переходит в состояние
+            Ок, когда компонент снова определяется в состоянии ok или degraded.
+
+
+            Значение события:
+
+            Компонент, который ранее присутствовал в дереве оборудования, больше не определяется. Для диска это может означать извлечённый или
+            неисправный накопитель и снижение отказоустойчивости RAID. Для пустых слотов, которые прошивка штатно отображает как missing, событие
+            может быть ложным — проверьте конфигурацию шасси и при необходимости задайте исключение через контекст макроса.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+        - uuid: 8068566453d648f7a2eddd4de28d0ec9
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hw.status[{#IDX}])={$STORONCE.HW.STATUS.DEGRADED:"{#DEV_NAME}"}
+          name: 'StoreOnce [{#DEV_NAME}]: Деградация аппаратного компонента (CLI)'
+          priority: WARNING
+          description: 'Аппаратный компонент {#DEV_NAME} (Dev-id {#DEV_ID}) находится в состоянии degraded (код {ITEM.LASTVALUE1}). Триггер переходит
+            в состояние Ок, когда компонент возвращается в состояние ok.
+
+
+            Значение события:
+
+            Деградация аппаратного компонента СХД StoreOnce: компонент работает с ограничениями или требует внимания (предотказное состояние диска,
+            ошибка RAID, неисправность полки, контроллера или блока питания). Своевременная реакция позволяет предотвратить полный отказ и потерю
+            доступности.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+        - uuid: 790ad8f1f278421ba1a43122c5d482ac
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.hw.status[{#IDX}])={$STORONCE.HW.STATUS.UNKNOWN:"{#DEV_NAME}"}
+          name: 'StoreOnce [{#DEV_NAME}]: Состояние компонента не определено (CLI)'
+          priority: WARNING
+          description: 'Состояние аппаратного компонента {#DEV_NAME} не распознано (код {ITEM.LASTVALUE1}): компонент не найден в выводе `hardware
+            show status`. Триггер переходит в состояние Ок, когда состояние снова распознаётся.
+
+
+            Значение события:
+
+            Формат вывода CLI StoreOnce изменился, команда вернула неполный ответ или компонент пропал из дерева оборудования. Без вмешательства
+            состояние компонента не контролируется.'
+          tags:
+          - tag: scope
+            value: other
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+      - uuid: fffb834e6dd14f6ead787b4f0742127f
+        name: 'StoreOnce: Hardware: Detail [{#DEV_NAME} {#SHORT}]'
+        type: SSH
+        key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        delay: '{$STORONCE.INVENTORY.INTERVAL}'
+        history: '0'
+        value_type: TEXT
+        params: '{$STORONCE.CMD.HARDWARE.STATUS} {#DEV_ID} detail'
+        username: '{$STORONCE.SSH.USER}'
+        password: '{$STORONCE.SSH.PASSWORD}'
+        description: 'Подробная информация о компоненте {#DEV_NAME}: серийный номер, версия встроенного ПО, тип, модель, расположение и ёмкость.
+
+
+          Элемент служит источником для зависимых инвентарных элементов. История не хранится (0).
+
+
+          Получение метрики:
+
+          SSH-команда `hardware show status {#DEV_ID} detail`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: raw
+        - tag: x_raw
+          value: '{#IDX}'
+        timeout: '{$STORONCE.SSH.TIMEOUT}'
+      - uuid: 60e783bdcc4d4a0ca379ca7bd0dd2d32
+        name: 'StoreOnce: Hardware: Serial number [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.serial[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Серийный номер аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Serial number`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: conf
+        - tag: x_conf
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\bserialNumber\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: b9b4837761e04227a7a36503d9d88d7e
+        name: 'StoreOnce: Hardware: Firmware [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.firmware[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Версия встроенного ПО аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Firmware`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: conf
+        - tag: x_conf
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\bfirmwareVersion\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: e1971642e70c4878ae73a8f9fa0e745a
+        name: 'StoreOnce: Hardware: Model [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.model[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Модель аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Model`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: conf
+        - tag: x_conf
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\b(?:SystemName|model)\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: a17832b07cfe418ba19dc7e5c7540bbb
+        name: 'StoreOnce: Hardware: Type [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.type[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Тип аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Type`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/^\s*type\s*=\s*([^\r\n]*)/im);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: 4cdf4ed91f594f9ba386051b5f877360
+        name: 'StoreOnce: Hardware: Release version [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.release[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Версия ПО StoreOnce аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Release version`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: conf
+        - tag: x_conf
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\bReleaseVersion\s*=\s*([^,\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: 5163ef98e48c4878ab1880a47db15431
+        name: 'StoreOnce: Hardware: Location [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.location[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Расположение аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Location`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\blocation\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: 23464a0b15c34e83a1f402be25c81047
+        name: 'StoreOnce: Hardware: Capacity [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.capacity[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Ёмкость аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Capacity`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\bcapacity\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      - uuid: 7a565aaaffe54c0fa2b26a049428761a
+        name: 'StoreOnce: Hardware: Drive type [{#DEV_NAME} {#SHORT}]'
+        type: DEPENDENT
+        key: storeonce.hw.drive_type[{#IDX}]
+        delay: '0'
+        history: 7d
+        value_type: TEXT
+        master_item:
+          key: ssh.run[storeonce.hw.detail.{#IDX},,{$STORONCE.SSH.PORT}]
+        description: 'Тип накопителя аппаратного компонента {#DEV_NAME} (Dev-id {#DEV_ID}).
+
+
+          Значения метрики:
+
+          Строка — значение поля из вывода `hardware show status {#DEV_ID} detail`; пустая строка, если производитель не вернул значение.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: разбор поля `Drive type`.'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: device
+        - tag: x_device
+          value: '{#IDX}'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - '
+
+            var t = String(value).replace(/\r/g, '''');
+
+            var m = t.match(/\bdriveType\s*=\s*([^\r\n]*)/i);
+
+            return m ? String(m[1]).replace(/^\s+|\s+$/g, '''') : '''';
+
+            '
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+      master_item:
+        key: ssh.run[storeonce.raw.hardware.status,,{$STORONCE.SSH.PORT}]
+    - uuid: 1e2f029273814c8ca7d997e144999ea5
+      name: 'StoreOnce: Service sets'
+      type: DEPENDENT
+      key: storeonce.service.lld
+      delay: '0'
+      description: 'Обнаружение service set''ов по выводу `service show status` (ПО 4.x) или `serviceset show status` (ПО 3.x).
+
+
+        Для каждого набора создаются элементы состояния Overall, StoreOnce Subsystem, Virtual Tape, NAS, Catalyst, Replication и Housekeeping.'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '');\n\
+          \    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+          \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+          \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) { continue;\
+          \ }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n        var label\
+          \ = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n    return {sets:\
+          \ sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния (запуск/остановка)\
+          \ не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+          \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+          \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar res = [];\nfor (var i = 0; i < p.order.length; i++) {\n   \
+          \ res.push({'{#SET}': p.order[i], '{#SET_NAME}': 'Set ' + p.order[i]});\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 289aa70590784b41af21372efd80083c
+        name: 'StoreOnce: Service set [{#SET}]: Overall status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},overall]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «Overall» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `Overall : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'overall';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: 28d2276d7b2d405da2dc2bfd9e03fbb3
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+          priority: HIGH
+          description: 'Service set {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}). Триггер переходит
+            в состояние Ок, когда набор снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Недоступность всех служб service set''а StoreOnce: NAS, Catalyst, Virtual Tape, репликации и Housekeeping. Означает потерю соответствующего
+            функционала и возможное прерывание резервного копирования. Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+        - uuid: e071ebaa46b5455cae0dca66a2eafcbe
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.UNKNOWN:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Состояние service set не определено (CLI)'
+          priority: WARNING
+          description: 'Состояние service set''а {#SET} не распознано (код {ITEM.LASTVALUE1}): строка Overall отсутствует в выводе команды. Триггер
+            переходит в состояние Ок, когда состояние снова распознаётся.
+
+
+            Значение события:
+
+            Формат вывода CLI StoreOnce изменился, команда вернула неполный ответ или service set недоступен. Без вмешательства состояние набора
+            не контролируется.'
+          tags:
+          - tag: scope
+            value: other
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+      - uuid: 48c50cd644584c69aee3cef95f641b21
+        name: 'StoreOnce: Service set [{#SET}]: StoreOnce subsystem status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},storeonce_subsystem]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «storeonce subsystem» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `StoreOnce subsystem : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'storeonce subsystem';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: 1e4139b21d60441eaee779ee80385b4a
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},storeonce_subsystem])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «Подсистема StoreOnce» (CLI)'
+          priority: WARNING
+          description: 'Компонент «Подсистема StoreOnce» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      - uuid: fbf5d6d08f564c70a14bc008cfe79c57
+        name: 'StoreOnce: Service set [{#SET}]: Virtual Tape status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},virtual_tape]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «virtual tape» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `Virtual Tape : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'virtual tape';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: 35191627d2ab4ae3a39b1a62f5ef967f
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},virtual_tape])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «Virtual Tape» (CLI)'
+          priority: WARNING
+          description: 'Компонент «Virtual Tape» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      - uuid: bd18e3b7f6f84637ac31341df7cb5bcc
+        name: 'StoreOnce: Service set [{#SET}]: NAS status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},nas]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «nas» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `NAS : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'nas';\nif (p.sets[set] && typeof\
+            \ p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: e9f86fab759b4f7aa7b78618dd6e43f0
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},nas])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «NAS» (CLI)'
+          priority: WARNING
+          description: 'Компонент «NAS» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      - uuid: 22ffd00db5d244d5a7f26d604a13fafa
+        name: 'StoreOnce: Service set [{#SET}]: Catalyst status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},catalyst]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «storeonce catalyst» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `Catalyst : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'storeonce catalyst';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: 3f041cf9c6f14a2aafc8d0297b574ccc
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},catalyst])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «StoreOnce Catalyst» (CLI)'
+          priority: WARNING
+          description: 'Компонент «StoreOnce Catalyst» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      - uuid: fb5156da9ccc4df9a0f0eaf7dd22da35
+        name: 'StoreOnce: Service set [{#SET}]: Replication status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},replication]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «replication» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `Replication : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'replication';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: a39bf539d84148caa2af9d99d16fee5f
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},replication])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «Репликация» (CLI)'
+          priority: WARNING
+          description: 'Компонент «Репликация» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      - uuid: d5c65e88c60c4332a440b168e63d8b76
+        name: 'StoreOnce: Service set [{#SET}]: Housekeeping status'
+        type: DEPENDENT
+        key: storeonce.service.status[{#SET},housekeeping]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        master_item:
+          key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+        description: 'Состояние компонента «housekeeping» service set''а {#SET}.
+
+
+          Значения метрики:
+
+          1 — Running (норма); 2 — Not Running, Fault, Failed или Stopped; 3 — переходное состояние (Starting, Stopping, Initializing, Terminating);
+          0 — состояние не определено.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: строка `Housekeeping : <статус>` из вывода `service show status` / `serviceset show status`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soParseService(value) {\n    var t = String(value).replace(/\\r/g, '');\n    t = t.replace(/\\x1b\\[[0-9;]*[A-Za-z]/g,\
+            \ '');\n    var lines = t.split('\\n');\n    var sets = {};\n    var order = [];\n    var cur = null;\n    for (var i = 0; i < lines.length;\
+            \ i++) {\n        var line = lines[i];\n        var m = line.match(/Service\\s+Set\\s+(\\d+)/i);\n        if (m) {\n            cur\
+            \ = m[1];\n            if (!sets[cur]) { sets[cur] = {}; order.push(cur); }\n            continue;\n        }\n        if (!cur) {\
+            \ continue; }\n        m = line.match(/^\\s*([A-Za-z][A-Za-z0-9 \\/]*?)\\s*:\\s*(.+?)\\s*$/);\n        if (!m) { continue; }\n   \
+            \     var label = m[1].replace(/\\s+/g, ' ').replace(/^\\s+|\\s+$/g, '').toLowerCase();\n        sets[cur][label] = m[2];\n    }\n\
+            \    return {sets: sets, order: order};\n}\nfunction soServiceCode(v) {\n    var s = String(v).toLowerCase();\n    // Переходные состояния\
+            \ (запуск/остановка) не считаются отказом: это\n    // устраняет ложные срабатывания при плановом перезапуске служб.\n    if (/starting|stopping|initializing|terminating/.test(s))\
+            \ { return 3; }\n    if (/not\\s+running|not\\s+started|stopped|fault|failed/.test(s)) { return 2; }\n    if (/\\brunning\\b/.test(s))\
+            \ { return 1; }\n    return 0;\n}\n\nvar p = soParseService(value);\nvar set = '{#SET}';\nvar label = 'housekeeping';\nif (p.sets[set]\
+            \ && typeof p.sets[set][label] !== 'undefined') {\n    return String(soServiceCode(p.sets[set][label]));\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce service status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SET}'
+        trigger_prototypes:
+        - uuid: 82e31865a2e540fbab8f26a905e7a07e
+          expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},housekeeping])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+          name: 'StoreOnce [Set {#SET}]: Не работает компонент «Housekeeping» (CLI)'
+          priority: WARNING
+          description: 'Компонент «Housekeeping» service set''а {#SET} находится в состоянии, отличном от Running и переходного (код {ITEM.LASTVALUE1}).
+            Триггер переходит в состояние Ок, когда компонент снова переходит в состояние Running.
+
+
+            Значение события:
+
+            Остановка или сбой компонента service set''а StoreOnce: потеря соответствующей функции и возможное прерывание резервного копирования.
+            Требуется проверить состояние service set''а и журнал событий StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [Set {#SET}]: Не работает service set целиком (CLI)'
+            expression: last(/DEV HP StoreOnce 2620 by SSH - CLI/storeonce.service.status[{#SET},overall])={$STORONCE.SERVICE.STATUS.NOT.RUNNING:"{#SET}"}
+      master_item:
+        key: ssh.run[storeonce.raw.service.status,,{$STORONCE.SSH.PORT}]
+    - uuid: 53ff013f352c4ab4a3c6ab75ab73eba7
+      name: 'StoreOnce: VTL libraries'
+      type: DEPENDENT
+      key: storeonce.vtl.lld
+      delay: '0'
+      description: 'Обнаружение библиотек VTL по выводу `vtl show capacity`.
+
+
+        Для каждой библиотеки создаются элементы занятого места, объёма пользовательских данных и коэффициента дедупликации.'
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction soCapRows(value) {\n    var lines = String(value).replace(/\\r/g, '').split('\\n');\n    var rows = [];\n    var cur = 'SET1';\n\
+          \    for (var i = 0; i < lines.length; i++) {\n        var s = lines[i].replace(/^\\s+|\\s+$/g, '');\n        var m = s.match(/^(SET\\\
+          d+)\\s*$/i);\n        if (m) { cur = m[1].toUpperCase(); continue; }\n        var p = s.split(/\\s{2,}/);\n        if (p.length < 4)\
+          \ { continue; }\n        if (!/^LIB\\d+$/i.test(p[0])) { continue; }\n        rows.push({set: cur, lib: p[0].toUpperCase(), used: p[1],\
+          \ user: p[2], ratio: p[3]});\n    }\n    return rows;\n}\n\nvar rows = soCapRows(value);\nvar res = [];\nfor (var i = 0; i < rows.length;\
+          \ i++) {\n    res.push({\n        '{#SET}': rows[i].set,\n        '{#LIB}': rows[i].lib,\n        '{#IDX}': rows[i].set + '_' + rows[i].lib\n\
+          \    });\n}\nreturn JSON.stringify(res);\n"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 36391953d57647baa45eeab2bd6e1a15
+        name: 'StoreOnce: VTL [{#SET}/{#LIB}]: Space used'
+        type: DEPENDENT
+        key: storeonce.vtl.space_used[{#SET},{#LIB}]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        units: B
+        master_item:
+          key: ssh.run[storeonce.raw.vtl.capacity,,{$STORONCE.SSH.PORT}]
+        description: 'Занятое библиотекой {#SET}/{#LIB} место с учётом дедупликации.
+
+
+          Значения метрики:
+
+          Целое число байт; 0 — значение не удалось распознать.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: столбец `Space Used` строки библиотеки в выводе `vtl show capacity`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soCapRows(value) {\n    var lines = String(value).replace(/\\r/g, '').split('\\n');\n    var rows = [];\n    var cur =\
+            \ 'SET1';\n    for (var i = 0; i < lines.length; i++) {\n        var s = lines[i].replace(/^\\s+|\\s+$/g, '');\n        var m = s.match(/^(SET\\\
+            d+)\\s*$/i);\n        if (m) { cur = m[1].toUpperCase(); continue; }\n        var p = s.split(/\\s{2,}/);\n        if (p.length <\
+            \ 4) { continue; }\n        if (!/^LIB\\d+$/i.test(p[0])) { continue; }\n        rows.push({set: cur, lib: p[0].toUpperCase(), used:\
+            \ p[1], user: p[2], ratio: p[3]});\n    }\n    return rows;\n}\n\nfunction soBytes(s) {\n    var m = String(s).match(/([\\d.,]+)\\\
+            s*(PB|TB|GB|MB|KB|B)/i);\n    if (!m) { return 0; }\n    var n = parseFloat(m[1].replace(/,/g, ''));\n    if (isNaN(n)) { return 0;\
+            \ }\n    var u = m[2].toUpperCase();\n    var mult = {B: 1, KB: 1024, MB: 1048576, GB: 1073741824, TB: 1099511627776, PB: 1125899906842624};\n\
+            \    return Math.round(n * mult[u]);\n}\n\nvar rows = soCapRows(value);\nvar set = '{#SET}';\nvar lib = '{#LIB}';\nfor (var i = 0;\
+            \ i < rows.length; i++) {\n    if (rows[i].set === set && rows[i].lib === lib) { return String(soBytes(rows[i].used)); }\n}\nreturn\
+            \ '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+      - uuid: 82bf330148ec416aae116bdde688997c
+        name: 'StoreOnce: VTL [{#SET}/{#LIB}]: User data'
+        type: DEPENDENT
+        key: storeonce.vtl.user_data[{#SET},{#LIB}]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: UNSIGNED
+        units: B
+        master_item:
+          key: ssh.run[storeonce.raw.vtl.capacity,,{$STORONCE.SSH.PORT}]
+        description: 'Объём пользовательских данных библиотеки {#SET}/{#LIB} до дедупликации.
+
+
+          Значения метрики:
+
+          Целое число байт; 0 — значение не удалось распознать.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: столбец `User Data` строки библиотеки в выводе `vtl show capacity`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soCapRows(value) {\n    var lines = String(value).replace(/\\r/g, '').split('\\n');\n    var rows = [];\n    var cur =\
+            \ 'SET1';\n    for (var i = 0; i < lines.length; i++) {\n        var s = lines[i].replace(/^\\s+|\\s+$/g, '');\n        var m = s.match(/^(SET\\\
+            d+)\\s*$/i);\n        if (m) { cur = m[1].toUpperCase(); continue; }\n        var p = s.split(/\\s{2,}/);\n        if (p.length <\
+            \ 4) { continue; }\n        if (!/^LIB\\d+$/i.test(p[0])) { continue; }\n        rows.push({set: cur, lib: p[0].toUpperCase(), used:\
+            \ p[1], user: p[2], ratio: p[3]});\n    }\n    return rows;\n}\n\nfunction soBytes(s) {\n    var m = String(s).match(/([\\d.,]+)\\\
+            s*(PB|TB|GB|MB|KB|B)/i);\n    if (!m) { return 0; }\n    var n = parseFloat(m[1].replace(/,/g, ''));\n    if (isNaN(n)) { return 0;\
+            \ }\n    var u = m[2].toUpperCase();\n    var mult = {B: 1, KB: 1024, MB: 1048576, GB: 1073741824, TB: 1099511627776, PB: 1125899906842624};\n\
+            \    return Math.round(n * mult[u]);\n}\n\nvar rows = soCapRows(value);\nvar set = '{#SET}';\nvar lib = '{#LIB}';\nfor (var i = 0;\
+            \ i < rows.length; i++) {\n    if (rows[i].set === set && rows[i].lib === lib) { return String(soBytes(rows[i].user)); }\n}\nreturn\
+            \ '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+      - uuid: 3eac720b3de14309aed60d728fe2f728
+        name: 'StoreOnce: VTL [{#SET}/{#LIB}]: Dedupe ratio'
+        type: DEPENDENT
+        key: storeonce.vtl.dedupe[{#SET},{#LIB}]
+        delay: '0'
+        history: 31d
+        trends: 1095d
+        value_type: FLOAT
+        master_item:
+          key: ssh.run[storeonce.raw.vtl.capacity,,{$STORONCE.SSH.PORT}]
+        description: 'Коэффициент дедупликации библиотеки {#SET}/{#LIB}.
+
+
+          Значения метрики:
+
+          Число больше 0 — отношение пользовательских данных к занятому месту (например, 5 означает 5:1); 0 — значение не удалось распознать.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: столбец `Dedupe Ratio` строки библиотеки в выводе `vtl show capacity`.'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction soCapRows(value) {\n    var lines = String(value).replace(/\\r/g, '').split('\\n');\n    var rows = [];\n    var cur =\
+            \ 'SET1';\n    for (var i = 0; i < lines.length; i++) {\n        var s = lines[i].replace(/^\\s+|\\s+$/g, '');\n        var m = s.match(/^(SET\\\
+            d+)\\s*$/i);\n        if (m) { cur = m[1].toUpperCase(); continue; }\n        var p = s.split(/\\s{2,}/);\n        if (p.length <\
+            \ 4) { continue; }\n        if (!/^LIB\\d+$/i.test(p[0])) { continue; }\n        rows.push({set: cur, lib: p[0].toUpperCase(), used:\
+            \ p[1], user: p[2], ratio: p[3]});\n    }\n    return rows;\n}\n\nvar rows = soCapRows(value);\nvar set = '{#SET}';\nvar lib = '{#LIB}';\n\
+            for (var i = 0; i < rows.length; i++) {\n    if (rows[i].set === set && rows[i].lib === lib) {\n        var m = String(rows[i].ratio).match(/([\\\
+            d.,]+)\\s*:\\s*1/);\n        if (!m) { return '0'; }\n        var n = parseFloat(m[1].replace(/,/g, ''));\n        return isNaN(n)\
+            \ ? '0' : String(n);\n    }\n}\nreturn '0';\n"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+      master_item:
+        key: ssh.run[storeonce.raw.vtl.capacity,,{$STORONCE.SSH.PORT}]
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce 2620 by SSH - CLI
+    - tag: version
+      value: '20261209'
+    macros:
+    - macro: '{$STORONCE.SSH.USER}'
+      description: Имя учётной записи SSH для CLI StoreOnce. (строка)
+    - macro: '{$STORONCE.SSH.PASSWORD}'
+      type: SECRET_TEXT
+      description: Пароль SSH для CLI StoreOnce. Реальное значение задаётся на хосте или в шаблоне. (секретная строка)
+    - macro: '{$STORONCE.SSH.TIMEOUT}'
+      value: 30s
+      description: Таймаут выполнения SSH-команды. (время, напр. 30s)
+    - macro: '{$STORONCE.SYSTEM.INTERVAL}'
+      value: 5m
+      description: Интервал опроса состояния системы. (время, напр. 5m)
+    - macro: '{$STORONCE.SERVICE.INTERVAL}'
+      value: 5m
+      description: Интервал опроса состояния service set'ов. (время, напр. 5m)
+    - macro: '{$STORONCE.HW.INTERVAL}'
+      value: 15m
+      description: Интервал опроса состояния оборудования и дочерних компонентов. (время, напр. 15m)
+    - macro: '{$STORONCE.PROBLEMS.INTERVAL}'
+      value: 5m
+      description: Интервал опроса списка проблем оборудования. (время, напр. 5m)
+    - macro: '{$STORONCE.ALERTS.INTERVAL}'
+      value: 15m
+      description: Интервал опроса событий StoreOnce. (время, напр. 15m)
+    - macro: '{$STORONCE.CAPACITY.INTERVAL}'
+      value: 1h
+      description: Интервал опроса ёмкости библиотек VTL. (время, напр. 1h)
+    - macro: '{$STORONCE.INVENTORY.INTERVAL}'
+      value: 12h
+      description: Интервал опроса инвентарных данных и детальной информации об оборудовании. (время, напр. 12h)
+    - macro: '{$STORONCE.NODATA.TIME}'
+      value: 10m
+      description: Период отсутствия данных, после которого формируется событие недоступности. (время, напр. 10m)
+    - macro: '{$STORONCE.POLL.ERR}'
+      value: '0'
+      description: Код результата проверки ответа CLI, при котором формируется событие ошибки получения данных. (число)
+    - macro: '{$STORONCE.HW.PROBLEMS.MAX}'
+      value: '0'
+      description: Допустимое количество проблемных аппаратных компонентов в выводе `hardware show problems`, выше которого формируется событие.
+        (число)
+    - macro: '{$STORONCE.HW.STATUS.UNKNOWN}'
+      value: '0'
+      description: Код неопределённого состояния оборудования (компонент не найден в выводе). (число)
+    - macro: '{$STORONCE.HW.STATUS.DEGRADED}'
+      value: '2'
+      description: Код состояния оборудования degraded. (число)
+    - macro: '{$STORONCE.HW.STATUS.FAILED}'
+      value: '3'
+      description: Код состояния оборудования failed. (число)
+    - macro: '{$STORONCE.HW.STATUS.MISSING}'
+      value: '4'
+      description: Код состояния оборудования missing. (число)
+    - macro: '{$STORONCE.SERVICE.STATUS.UNKNOWN}'
+      value: '0'
+      description: Код неопределённого состояния service set'а (строка состояния отсутствует в выводе). (число)
+    - macro: '{$STORONCE.SERVICE.STATUS.NOT.RUNNING}'
+      value: '2'
+      description: Код состояния service set'а, отличного от Running (Not Running, Fault, Failed, Stopped). (число)
+    - macro: '{$STORONCE.SSH.PORT}'
+      value: '22'
+      description: Порт SSH CLI StoreOnce. (число, 22)
+    - macro: '{$STORONCE.CMD.SYSTEM.CONFIG}'
+      value: system show config
+      description: Команда CLI для конфигурации/имени системы. (строка)
+    - macro: '{$STORONCE.CMD.SYSTEM.STATUS}'
+      value: system show status
+      description: Команда CLI для состояния системы и ёмкости. (строка)
+    - macro: '{$STORONCE.CMD.SERVICE.STATUS}'
+      value: serviceset show status
+      description: 'Команда CLI для service set''ов: 3.x — `serviceset show status`, 4.x — `service show status`. (строка)'
+    - macro: '{$STORONCE.CMD.HARDWARE.STATUS}'
+      value: hardware show status
+      description: Команда CLI для дерева оборудования. (строка)
+    - macro: '{$STORONCE.CMD.HARDWARE.PROBLEMS}'
+      value: hardware show problems
+      description: Команда CLI для списка проблем оборудования. (строка)
+    - macro: '{$STORONCE.CMD.ALERTS}'
+      value: alerts show numofevents 100
+      description: Команда CLI для событий StoreOnce. (строка)
+    - macro: '{$STORONCE.CMD.VTL.CAPACITY}'
+      value: vtl show capacity
+      description: Команда CLI для ёмкости VTL. (строка)
+    dashboards:
+    - uuid: 0f6bdae2b0074566ad21b2d0b009ae58
+      name: StoreOnce 2620 CLI
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: STOREONCE_SSH_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Ёмкость системы
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Ёмкость StoreOnce (текст и байты)
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.system.capacity.text
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.system.capacity
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+        - type: item
+          name: Проблемы оборудования
+          y: '10'
+          width: '8'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Компонентов с проблемами
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.hardware.problems.count
+          - type: INTEGER
+            name: show.0
+            value: '1'
+        - type: item
+          name: События ALERT/WARN
+          x: '8'
+          y: '10'
+          width: '8'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Событий ALERT и WARN в последних 100
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.alerts.alert.count
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.alerts.warn.count
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+        - type: item
+          name: Service sets
+          x: '16'
+          y: '10'
+          width: '8'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Состояние service set'ов
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 2620 by SSH - CLI
+              key: storeonce.system.service.sets
+          - type: INTEGER
+            name: show.0
+            value: '1'
+      auto_start: 'NO'
+    valuemaps:
+    - uuid: b36d04f0d35e48e8afdb132267ab36db
+      name: StoreOnce hardware status
+      mappings:
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: ok
+      - value: '2'
+        newvalue: degraded
+      - value: '3'
+        newvalue: failed
+      - value: '4'
+        newvalue: missing
+    - uuid: 4685c3700c434d50ae22acbb8ba97271
+      name: StoreOnce service status
+      mappings:
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: running
+      - value: '2'
+        newvalue: not running
+      - value: '3'
+        newvalue: transitional

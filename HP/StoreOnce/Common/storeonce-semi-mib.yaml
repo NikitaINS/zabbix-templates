@@ -1,0 +1,900 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 85003599442046059bcbca5f60ed4c36
+    name: Templates/Community/Common
+  templates:
+  - uuid: 13b95c20f6584650b92d276d8efe539b
+    template: DEV HP StoreOnce by SNMP
+    name: DEV HP StoreOnce by SNMP
+    description: 'Назначение шаблона:
+
+      Мониторинг СХД HPE StoreOnce с поддержкой SEMI-MIB по SNMP (MIB SEMI-MIB, корень OID 1.3.6.1.4.1.11.2.36.1). Собирает имя кластера,
+      состояние (health) и тип связи каждого устройства кластера, инвентарные данные (продукт, серийный номер, версии ПО/аппаратного обеспечения/ROM)
+      и сведения о сетевых сущностях. Дополнительно принимает SNMP-трапы SEMI-MIB о смене состояния устройств, включая аппаратные события с кодом
+      ошибки и идентификатором FRU (диск, блок питания, вентилятор и т.п.).
+
+
+      Требования шаблона:
+
+      Устройства HPE StoreOnce с поддержкой SEMI-MIB (и другие устройства с SEMI-MIB). Доступ по SNMPv2c или SNMPv3; community/учётные данные задаются
+      на SNMP-интерфейсе хоста. В SEMI-MIB нет OID для опроса состояния дисков, ёмкости, дедупликации и репликации — эти данные недоступны по
+      SNMP GET; аппаратные события (включая отказы дисков) поступают только SNMP-трапами. Для их приёма на Zabbix-сервере должен быть включён
+      SNMP trapper (StartSNMPTrapper=1), а на устройстве настроен trap destination на Zabbix-сервер.
+
+      '
+    groups:
+    - name: Templates/Community/Common
+    items:
+    - uuid: 4b531c0a576f4faba8e1b530a37bbf01
+      name: 'StoreOnce: Cluster: Name'
+      type: SNMP_AGENT
+      snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.4.1.0]
+      key: hpHttpMgClusterName
+      delay: '{$SEMI.INVENTORY.INTERVAL}'
+      history: 7d
+      value_type: TEXT
+      trends: '0'
+      description: 'Имя кластера, в который объединены устройства StoreOnce. Используется для идентификации СХД и группировки обнаруженных устройств.
+
+
+        Значения метрики:
+
+        Текстовая строка — имя кластера; пустая строка, если устройство не входит в кластер.
+
+
+        Получение метрики:
+
+        SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.4.1.0 (MIB SEMI-MIB).
+
+        '
+      preprocessing:
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: component
+        value: system
+      - tag: target
+        value: storeonce
+    - uuid: d1d9cebe926d41a587505859d7da0986
+      name: 'StoreOnce: Hardware: Critical state (SNMP trap)'
+      type: SNMP_TRAP
+      key: snmptrap[1.3.6.1.4.1.11.2.36.1.0.(6|7)]
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      trends: '0'
+      description: 'Текст SNMP-трапа SEMI-MIB о переходе устройства в состояние critical или nonrecoverable. В полезной нагрузке трапа передаются
+        hpHttpMgDeviceIndex, hpHttpMgDeviceSpecificEventCode (код события) и hpHttpMgDeviceSpecificFRU (идентификатор отказавшего компонента:
+        диск, блок питания, вентилятор и т.п.).
+
+
+        Значения метрики:
+
+        Текст трапа (набор varbind) — непустая строка при получении события.
+
+
+        Получение метрики:
+
+        SNMP-трап с OID 1.3.6.1.4.1.11.2.36.1.0.6 или 1.3.6.1.4.1.11.2.36.1.0.7. Требуется включённый SNMP trapper на Zabbix-сервере (StartSNMPTrapper=1)
+        и настроенный trap destination на устройстве StoreOnce.
+
+        '
+      tags:
+      - tag: component
+        value: storage
+      - tag: target
+        value: storeonce
+      triggers:
+      - uuid: 31a9b057a6644725b5cb35a0244fdcad
+        expression: last(/DEV HP StoreOnce by SNMP/snmptrap[1.3.6.1.4.1.11.2.36.1.0.(6|7)])<>""
+        name: 'StoreOnce: Критическая аппаратная ошибка (закрывается вручную)'
+        priority: DISASTER
+        description: 'Получен SNMP-трап SEMI-MIB о переходе устройства в критическое или невосстановимое состояние. Триггер не имеет условия автоматического
+          восстановления и закрывается только вручную после устранения неисправности и проверки состояния устройства.
+
+
+          Значение события:
+
+          Аппаратная ошибка узла СХД StoreOnce: отказ диска, блока питания, вентилятора или иного компонента (идентификатор FRU и код события
+          передаются в тексте трапа). Может привести к деградации или потере доступности данных, поэтому требуется немедленная проверка устройства
+          и журнала событий StoreOnce.
+
+          Текст трапа: {ITEM.LASTVALUE1}.
+
+          '
+        manual_close: 'YES'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        - tag: type
+          value: manual
+    - uuid: 3043f793d5254bb2b811ba9eefe262a1
+      name: 'StoreOnce: Hardware: Warning state (SNMP trap)'
+      type: SNMP_TRAP
+      key: snmptrap[1.3.6.1.4.1.11.2.36.1.0.5]
+      delay: '0'
+      history: 7d
+      value_type: TEXT
+      trends: '0'
+      description: 'Текст SNMP-трапа SEMI-MIB о переходе устройства в состояние warning. В полезной нагрузке трапа передаются hpHttpMgDeviceIndex,
+        hpHttpMgDeviceSpecificEventCode (код события) и hpHttpMgDeviceSpecificFRU (идентификатор отказавшего компонента: диск, блок питания, вентилятор
+        и т.п.).
+
+
+        Значения метрики:
+
+        Текст трапа (набор varbind) — непустая строка при получении события.
+
+
+        Получение метрики:
+
+        SNMP-трап с OID 1.3.6.1.4.1.11.2.36.1.0.5. Требуется включённый SNMP trapper на Zabbix-сервере (StartSNMPTrapper=1) и настроенный trap
+        destination на устройстве StoreOnce.
+
+        '
+      tags:
+      - tag: component
+        value: storage
+      - tag: target
+        value: storeonce
+      triggers:
+      - uuid: ae0279ec890d4c1ebcd816cc1ac97ac0
+        expression: last(/DEV HP StoreOnce by SNMP/snmptrap[1.3.6.1.4.1.11.2.36.1.0.5])<>""
+        name: 'StoreOnce: Предупреждение об аппаратной ошибке (закрывается вручную)'
+        priority: WARNING
+        description: 'Получен SNMP-трап SEMI-MIB о переходе устройства в состояние warning. Триггер не имеет условия автоматического восстановления
+          и закрывается только вручную после устранения неисправности и проверки состояния устройства.
+
+
+          Значение события:
+
+          Предупреждение о деградации аппаратного компонента узла СХД StoreOnce (например, предотказное состояние диска, блока питания или вентилятора).
+          Своевременная реакция позволяет предотвратить переход в критическое состояние и потерю доступности.
+
+          Текст трапа: {ITEM.LASTVALUE1}.
+
+          '
+        manual_close: 'YES'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        - tag: type
+          value: manual
+    discovery_rules:
+    - uuid: b24e93792f1d4bcaac673c070817356a
+      name: 'StoreOnce: Device discovery'
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#SEMI.DEVICE.INDEX},1.3.6.1.4.1.11.2.36.1.1.5.1.1.1]
+      key: semi.device.discovery
+      delay: '{$SEMI.LLD.INTERVAL}'
+      description: Низкоуровневое обнаружение устройств кластера по таблице hpHttpMgDeviceTable (1.3.6.1.4.1.11.2.36.1.1.5.1). На каждую строку
+        таблицы создаётся набор элементов устройства; {#SNMPINDEX} — индекс строки (hpHttpMgDeviceIndex).
+      item_prototypes:
+      - uuid: e3b31f234fec429bbbf4acf1ced3c54a
+        name: 'StoreOnce: Device: Global unique ID [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.2.{#SNMPINDEX}]
+        key: semi.device.globaluniqueid[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Глобально уникальный идентификатор устройства в кластере.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.2 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: conf
+        - tag: target
+          value: storeonce
+        - tag: x_conf
+          value: '{#SNMPINDEX}'
+      - uuid: e343d377ba25463fa0b15f60c9482351
+        name: 'StoreOnce: Device: Health [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.3.{#SNMPINDEX}]
+        key: semi.device.health[{#SNMPINDEX}]
+        delay: '{$SEMI.HEALTH.INTERVAL}'
+        trends: 1095d
+        description: 'Общее состояние устройства кластера — основной индикатор работоспособности узла.
+
+
+          Значения метрики:
+
+          1 — unknown; 2 — unused; 3 — ok (норма); 4 — warning; 5 — critical; 6 — nonrecoverable.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.3 (MIB SEMI-MIB).
+
+          '
+        valuemap:
+          name: HP SEMI device health
+        tags:
+        - tag: component
+          value: system
+        - tag: target
+          value: storeonce
+        - tag: x_system
+          value: '{#SNMPINDEX}'
+        trigger_prototypes:
+        - uuid: e7f61c1894a647758a3878600ad0bcb3
+          expression: last(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}])={$SEMI.HEALTH.STATUS.CRIT}
+          name: 'StoreOnce [{#SNMPINDEX}]: Критическое состояние устройства'
+          priority: DISASTER
+          description: 'Устройство кластера находится в состоянии critical (hpHttpMgDeviceHealth = {$SEMI.HEALTH.STATUS.CRIT}). Триггер переходит
+            в состояние Ок, когда состояние устройства перестаёт быть critical.
+
+
+            Значение события:
+
+            Критическое состояние узла СХД StoreOnce означает серьёзную неисправность или потерю работоспособности узла: отказ компонента, недоступность
+            данных или нарушение работы сервисов. Требуется немедленная проверка устройства в интерфейсе управления и журнале событий StoreOnce.
+
+            Текущее состояние устройства: {ITEM.LASTVALUE1}.
+
+            '
+          manual_close: 'YES'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+        - uuid: 6df1346e64464ac59393d33f582ab883
+          expression: last(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}])={$SEMI.HEALTH.STATUS.NONRECOVERABLE}
+          name: 'StoreOnce [{#SNMPINDEX}]: Невосстановимое состояние устройства'
+          priority: DISASTER
+          description: 'Устройство кластера находится в состоянии nonrecoverable (hpHttpMgDeviceHealth = {$SEMI.HEALTH.STATUS.NONRECOVERABLE}).
+            Триггер переходит в состояние Ок, когда состояние устройства перестаёт быть nonrecoverable.
+
+
+            Значение события:
+
+            Невосстановимое состояние узла СХД StoreOnce указывает на отказ компонента, который не восстанавливается автоматически (как правило,
+            требуется замена оборудования). Не обязательно означает полную потерю доступности, но требует вмешательства обслуживающего персонала.
+
+            Текущее состояние устройства: {ITEM.LASTVALUE1}.
+
+            '
+          manual_close: 'YES'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+        - uuid: 36f43fe075ff42dbb8635a18dfa8cb72
+          expression: nodata(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}],{$SEMI.NODATA.TIME})=1
+          name: 'StoreOnce [{#SNMPINDEX}]: Нет данных о состоянии устройства'
+          priority: DISASTER
+          description: 'От элемента данных о состоянии устройства не поступало значений более {$SEMI.NODATA.TIME} (nodata). Триггер переходит
+            в состояние Ок при возобновлении поступления данных.
+
+
+            Значение события:
+
+            Отсутствие данных о состоянии узла StoreOnce означает, что Zabbix не может опросить устройство по SNMP: недоступен узел, сеть или
+            SNMP-агент, либо неверны параметры SNMP-интерфейса. Работоспособность узла и его компонентов в этот период не контролируется.
+
+            '
+          manual_close: 'YES'
+          tags:
+          - tag: scope
+            value: avail
+          - tag: SOK
+            value: HW
+        - uuid: aabc4a570a454ae7bea7cc79553f0379
+          expression: last(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}])={$SEMI.HEALTH.STATUS.WARN}
+          name: 'StoreOnce [{#SNMPINDEX}]: Предупреждение о состоянии устройства'
+          priority: WARNING
+          description: 'Устройство кластера находится в состоянии warning (hpHttpMgDeviceHealth = {$SEMI.HEALTH.STATUS.WARN}). Триггер переходит
+            в состояние Ок, когда состояние устройства отличается от warning (обычно ok).
+
+
+            Значение события:
+
+            Предупреждение о деградации узла СХД StoreOnce: компонент работает с ограничениями или требует внимания (например, предотказное состояние
+            диска, блока питания или вентилятора). Своевременная реакция позволяет предотвратить переход в критическое состояние и потерю доступности.
+
+            Текущее состояние устройства: {ITEM.LASTVALUE1}.
+
+            '
+          manual_close: 'YES'
+          dependencies:
+          - name: 'StoreOnce [{#SNMPINDEX}]: Критическое состояние устройства'
+            expression: last(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}])={$SEMI.HEALTH.STATUS.CRIT}
+          - name: 'StoreOnce [{#SNMPINDEX}]: Невосстановимое состояние устройства'
+            expression: last(/DEV HP StoreOnce by SNMP/semi.device.health[{#SNMPINDEX}])={$SEMI.HEALTH.STATUS.NONRECOVERABLE}
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+      - uuid: 3c14cfd8d5c64cc68b7a9cca6dab8f5f
+        name: 'StoreOnce: Device: Hardware version [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.12.{#SNMPINDEX}]
+        key: semi.device.hwversion[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Версия аппаратного обеспечения устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.12 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      - uuid: 5c99134abddd4ef18d79114a43ee843f
+        name: 'StoreOnce: Device: Manufacturer [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.7.{#SNMPINDEX}]
+        key: semi.device.manufacturer[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Производитель устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.7 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      - uuid: 941dddff6d0f44b5b41b396a01d8bc41
+        name: 'StoreOnce: Device: Product caption [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.9.{#SNMPINDEX}]
+        key: semi.device.productcaption[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Отображаемое наименование продукта; позволяет отличить модель StoreOnce (4500, 2620, 4420).
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.9 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      - uuid: f261bf3f1a894431b8d0d780ebbb98d9
+        name: 'StoreOnce: Device: Product name [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.8.{#SNMPINDEX}]
+        key: semi.device.productname[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Наименование продукта (модель) устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.8 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      - uuid: bf9db17fdb434d5cbf7c27d86daa6b1d
+        name: 'StoreOnce: Device: Relationship type [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.22.{#SNMPINDEX}]
+        key: semi.device.relationship[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        trends: 1095d
+        description: 'Тип связи устройства с SNMP-агентом.
+
+
+          Значения метрики:
+
+          1 — host (устройство владеет SNMP-агентом); 2 — other.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.22 (MIB SEMI-MIB).
+
+          '
+        valuemap:
+          name: HP SEMI device relationship
+        tags:
+        - tag: component
+          value: system
+        - tag: target
+          value: storeonce
+        - tag: x_system
+          value: '{#SNMPINDEX}'
+      - uuid: 6f59809059064d8bbf0328b277910455
+        name: 'StoreOnce: Device: ROM version [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.13.{#SNMPINDEX}]
+        key: semi.device.romversion[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Версия ROM устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.13 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      - uuid: efdd2d2b3b924ee9b3b90d996f6329a9
+        name: 'StoreOnce: Device: Serial number [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.10.{#SNMPINDEX}]
+        key: semi.device.serialnumber[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Серийный номер устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.10 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: conf
+        - tag: target
+          value: storeonce
+        - tag: x_conf
+          value: '{#SNMPINDEX}'
+      - uuid: 6a85dfcc8c9e432994653b825f3b06c7
+        name: 'StoreOnce: Device: SysObjectID [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.4.{#SNMPINDEX}]
+        key: semi.device.sysobjid[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'SNMP sysObjectID устройства; идентифицирует тип устройства.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.4 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: conf
+        - tag: target
+          value: storeonce
+        - tag: x_conf
+          value: '{#SNMPINDEX}'
+      - uuid: 07fa1614e3a34a15a8509fbb4b314b1c
+        name: 'StoreOnce: Device: Software version [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.5.1.1.11.{#SNMPINDEX}]
+        key: semi.device.version[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Версия программного обеспечения StoreOnce на устройстве.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.5.1.1.11 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: device
+        - tag: target
+          value: storeonce
+        - tag: x_device
+          value: '{#SNMPINDEX}'
+      preprocessing:
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    - uuid: b250e8679c324591b85d1bbe32fbe2c0
+      name: 'StoreOnce: Network entity discovery'
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#SEMI.ENTITYNET.INDEX},1.3.6.1.4.1.11.2.36.1.1.3.1.1.1]
+      key: semi.entitynet.discovery
+      delay: '{$SEMI.LLD.INTERVAL}'
+      description: Низкоуровневое обнаружение сетевых сущностей по таблице hpHttpMgEntityNetInfoTable (1.3.6.1.4.1.11.2.36.1.1.3.1). На каждую
+        строку таблицы создаётся набор элементов; {#SNMPINDEX} — индекс строки (hpHttpMgEntityNetInfoIndex).
+      item_prototypes:
+      - uuid: 6cfb63d206844cb2b0628729a9f6c283
+        name: 'StoreOnce: Network: IP address [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.7.{#SNMPINDEX}]
+        key: semi.entitynet.ipaddress[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'IP-адрес сетевой сущности кластера.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.7 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: network
+        - tag: target
+          value: storeonce
+        - tag: x_network
+          value: '{#SNMPINDEX}'
+      - uuid: 15d037ac9f9a44089f33a872d55a92ff
+        name: 'StoreOnce: Network: Relationship type [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.3.{#SNMPINDEX}]
+        key: semi.entitynet.relationship[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        trends: 1095d
+        description: 'Тип связи сетевой сущности с данной системой.
+
+
+          Значения метрики:
+
+          0 — self; 1 — containedEntity; 2 — containingEntity; 3 — externallyAttachedEntity; 4 — indirectlyAttachedEntity; 5 — clusterNode.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.3 (MIB SEMI-MIB).
+
+          '
+        valuemap:
+          name: HP SEMI entity relationship
+        tags:
+        - tag: component
+          value: system
+        - tag: target
+          value: storeonce
+        - tag: x_system
+          value: '{#SNMPINDEX}'
+      - uuid: 0bcdd9917e004cc2bb14bef9950b4b90
+        name: 'StoreOnce: Network: SysObjectID [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.2.{#SNMPINDEX}]
+        key: semi.entitynet.sysobjid[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'SNMP sysObjectID сетевой сущности.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.2 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: conf
+        - tag: target
+          value: storeonce
+        - tag: x_conf
+          value: '{#SNMPINDEX}'
+      - uuid: b96011d8f7944910bd2ccd1eaba93421
+        name: 'StoreOnce: Network: Unique ID [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.4.{#SNMPINDEX}]
+        key: semi.entitynet.uniqueid[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Глобально уникальный идентификатор сетевой сущности.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.4 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: conf
+        - tag: target
+          value: storeonce
+        - tag: x_conf
+          value: '{#SNMPINDEX}'
+      - uuid: 20f00313b2c146939200c26794c032fc
+        name: 'StoreOnce: Network: URL label [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.6.{#SNMPINDEX}]
+        key: semi.entitynet.urllabel[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'Текстовая метка ссылки на интерфейс управления сетевой сущности.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.6 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: network
+        - tag: target
+          value: storeonce
+        - tag: x_network
+          value: '{#SNMPINDEX}'
+      - uuid: 0113eb630cc44bd58a79d3e1578ab53a
+        name: 'StoreOnce: Network: URL [{#SNMPINDEX}]'
+        type: SNMP_AGENT
+        snmp_oid: get[1.3.6.1.4.1.11.2.36.1.1.3.1.1.5.{#SNMPINDEX}]
+        key: semi.entitynet.url[{#SNMPINDEX}]
+        delay: '{$SEMI.INVENTORY.INTERVAL}'
+        history: 7d
+        value_type: TEXT
+        trends: '0'
+        description: 'URL интерфейса управления сетевой сущности.
+
+
+          Получение метрики:
+
+          SNMP GET OID 1.3.6.1.4.1.11.2.36.1.1.3.1.1.5 (MIB SEMI-MIB).
+
+          '
+        preprocessing:
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1d
+        tags:
+        - tag: component
+          value: network
+        - tag: target
+          value: storeonce
+        - tag: x_network
+          value: '{#SNMPINDEX}'
+      preprocessing:
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce by SNMP
+    - tag: version
+      value: '20261116'
+    macros:
+    - macro: '{$SEMI.HEALTH.INTERVAL}'
+      value: 1m
+      description: Интервал опроса элементов состояния (enum, изменяются редко). (время, напр. 1m)
+    - macro: '{$SEMI.HEALTH.STATUS.CRIT}'
+      value: '5'
+      description: 'Значение hpHttpMgDeviceHealth, соответствующее состоянию critical. (число: 5)'
+    - macro: '{$SEMI.HEALTH.STATUS.NONRECOVERABLE}'
+      value: '6'
+      description: 'Значение hpHttpMgDeviceHealth, соответствующее состоянию nonrecoverable. (число: 6)'
+    - macro: '{$SEMI.HEALTH.STATUS.WARN}'
+      value: '4'
+      description: 'Значение hpHttpMgDeviceHealth, соответствующее состоянию warning. (число: 4)'
+    - macro: '{$SEMI.INVENTORY.INTERVAL}'
+      value: 12h
+      description: Интервал опроса инвентарных/версионных элементов (меняются очень редко). (время, напр. 12h)
+    - macro: '{$SEMI.LLD.INTERVAL}'
+      value: 1h
+      description: Интервал выполнения правил низкоуровневого обнаружения SEMI-MIB. (время, напр. 1h)
+    - macro: '{$SEMI.NODATA.TIME}'
+      value: 5m
+      description: Период отсутствия данных о состоянии устройства, после которого формируется событие недоступности. (время, напр. 5m)
+    - macro: '{$SEMI.SNMP.COMMUNITY}'
+      description: SNMPv2c community для OID SEMI-MIB. Реальное значение задаётся на SNMP-интерфейсе хоста; замените значение по умолчанию. (строка)
+    - macro: '{$SEMI.SNMPV3.AUTHPASSPHRASE}'
+      type: SECRET_TEXT
+      description: SNMPv3 пароль аутентификации. (секретная строка)
+    - macro: '{$SEMI.SNMPV3.AUTHPROTOCOL}'
+      value: SHA256
+      description: SNMPv3 протокол аутентификации. (MD5|SHA1|SHA224|SHA256|SHA384|SHA512)
+    - macro: '{$SEMI.SNMPV3.CONTEXTNAME}'
+      description: SNMPv3 имя контекста (оставьте пустым, если не используется). (строка)
+    - macro: '{$SEMI.SNMPV3.PRIVPASSPHRASE}'
+      type: SECRET_TEXT
+      description: SNMPv3 пароль приватности. (секретная строка)
+    - macro: '{$SEMI.SNMPV3.PRIVPROTOCOL}'
+      value: AES128
+      description: SNMPv3 протокол приватности. (DES|AES128|AES192|AES256|AES192C|AES256C)
+    - macro: '{$SEMI.SNMPV3.SECURITYLEVEL}'
+      value: authPriv
+      description: SNMPv3 уровень безопасности. (noAuthNoPriv|authNoPriv|authPriv)
+    - macro: '{$SEMI.SNMPV3.SECURITYNAME}'
+      description: SNMPv3 имя пользователя (security name). (строка)
+    dashboards:
+    - uuid: b148b2dff0e44c4e86af61aa164b6c46
+      name: StoreOnce
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: STOREONCE_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Кластер
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Имя кластера
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce by SNMP
+              key: hpHttpMgClusterName
+          - type: INTEGER
+            name: show.0
+            value: '1'
+    valuemaps:
+    - uuid: b612fcd81a4f44f68269ddd2fe442142
+      name: HP SEMI device health
+      mappings:
+      - value: '1'
+        newvalue: unknown
+      - value: '2'
+        newvalue: unused
+      - value: '3'
+        newvalue: ok
+      - value: '4'
+        newvalue: warning
+      - value: '5'
+        newvalue: critical
+      - value: '6'
+        newvalue: nonrecoverable
+    - uuid: b6b9eef671094d38932afa1d127e7117
+      name: HP SEMI device relationship
+      mappings:
+      - value: '1'
+        newvalue: host
+      - value: '2'
+        newvalue: other
+    - uuid: 80dfa14bb8be4d8a9bc0615c239cb857
+      name: HP SEMI entity relationship
+      mappings:
+      - value: '0'
+        newvalue: self
+      - value: '1'
+        newvalue: containedEntity
+      - value: '2'
+        newvalue: containingEntity
+      - value: '3'
+        newvalue: externallyAttachedEntity
+      - value: '4'
+        newvalue: indirectlyAttachedEntity
+      - value: '5'
+        newvalue: clusterNode

@@ -1,0 +1,796 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 4396141621a24a6b86bdbae96e9f60e1
+    name: Templates/Community/3540
+  templates:
+  - uuid: 13b8dddfde9c498fad3eb1032e76d6ba
+    template: DEV HP StoreOnce 3540 by IPMI
+    name: DEV HP StoreOnce 3540 by IPMI
+    description: 'Назначение шаблона:
+
+      Мониторинг аппаратной части серверного узла HPE StoreOnce 3540 через HPE iLO по IPMI (серверный узел ProLiant DL380 Gen9 / iLO 4). Шаблон
+      получает все датчики iLO одним мастер-элементом ipmi.get и через низкоуровневое обнаружение создаёт зависимые элементы: температуру датчиков
+      с порогами из SDR, состояние и скорость вентиляторов, состояние и мощность блоков питания, резервирование вентиляторов и БП, потребляемую
+      мощность, статус памяти и доступность IPMI. Формирует события о перегреве, неисправности вентиляторов и блоков питания, нарушении резервирования
+      и недоступности IPMI.
+
+
+      Требования шаблона:
+
+      У хоста Zabbix должен быть настроен интерфейс IPMI на адрес iLO (порт 623) с учётной записью для чтения датчиков (локальный пользователь
+      iLO); IPMI должен быть включён в iLO. Шаблон собирает только аппаратные датчики серверного узла: логические метрики StoreOnce (ёмкость,
+      дедупликация, service set''ы, репликация) и диски RAID через IPMI недоступны — для health, инвентаря и трапов SEMI-MIB используйте `DEV
+      HP StoreOnce 3540 by SNMP`, для прикладных метрик — REST API и SDK 3.1 StoreOnce (HTTPS, /storeonceservices, XML) или CLI StoreOnce по SSH.'
+    groups:
+    - name: Templates/Community/3540
+    items:
+    - uuid: 0f838560c78f492fa8ae8bfafbfc072d
+      name: 'StoreOnce: Get IPMI sensors (master)'
+      type: IPMI
+      key: ipmi.get
+      delay: '{$IPMI.POLL.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      trends: '0'
+      description: 'Мастер-элемент получает по IPMI (iLO) полный список датчиков серверного узла одним запросом в формате JSON. Из него зависимыми
+        элементами и правилами низкоуровневого обнаружения извлекаются температура, вентиляторы, блоки питания, потребляемая мощность, резервирование
+        и статус памяти.
+
+
+        Значения метрики:
+
+        JSON-массив датчиков IPMI: id, name, sensor/reading/state (код и текст), value, units, threshold. Невалидный JSON или отсутствие данных
+        означают ошибку опроса IPMI.
+
+
+        Получение метрики:
+
+        IPMI-команда ipmi.get по интерфейсу IPMI хоста (iLO, порт 623).'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: 389359e258044435a66fa466f33706d6
+      name: 'StoreOnce: IPMI: Sensors count'
+      type: DEPENDENT
+      key: storeonce.ipmi.sensors.count
+      delay: '0'
+      trends: 1095d
+      value_type: UNSIGNED
+      description: 'Количество датчиков, полученных от iLO через IPMI за последний опрос. Используется для контроля доступности IPMI и работоспособности
+        опроса: при недоступности iLO или ошибке разбора значение перестаёт обновляться либо становится равным 0.
+
+
+        Значения метрики:
+
+        Целое число датчиков (в эталонном выводе StoreOnce 3540 — 59); 0 — датчики не получены.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: длина JSON-массива мастер-элемента ipmi.get.'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - 'var sensors = JSON.parse(value);
+
+          if (!Array.isArray(sensors)) { throw new Error(''ipmi.get: expected JSON array''); }
+
+          return String(sensors.length);'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      triggers:
+      - uuid: 613691b52922499dabf2bd0404abefe2
+        expression: nodata(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.sensors.count,{$IPMI.NODATA.TIME})=1 or last(/DEV HP StoreOnce 3540 by
+          IPMI/storeonce.ipmi.sensors.count)<{$IPMI.SENSORS.MIN}
+        name: 'StoreOnce: Нет данных от IPMI'
+        priority: DISASTER
+        description: 'Более {$IPMI.NODATA.TIME} не поступало данных от мастер-элемента ipmi.get или получено меньше {$IPMI.SENSORS.MIN} датчиков.
+          Триггер переходит в состояние Ок при возобновлении получения данных и количестве датчиков не меньше {$IPMI.SENSORS.MIN}.
+
+
+          Значение события:
+
+          Zabbix не может опросить iLO по IPMI: недоступен интерфейс управления, сеть, включён IPMI или неверны учётные данные IPMI-интерфейса
+          хоста. В этот период не контролируются температура, вентиляторы, блоки питания и память серверного узла СХД.'
+        manual_close: 'YES'
+        opdata: 'Количество датчиков: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+    - uuid: 79b439e9e1eb416ea3052d1972eb5cce
+      name: 'StoreOnce: IPMI: Memory status'
+      type: DEPENDENT
+      key: storeonce.ipmi.memory.status
+      delay: '0'
+      trends: 1095d
+      value_type: UNSIGNED
+      description: 'Обобщённое состояние подсистемы памяти серверного узла по дискретному датчику iLO `Memory Status` (sensor type memory). Позволяет
+        заметить деградацию или отказ памяти без отдельного опроса каждого модуля.
+
+
+        Значения метрики:
+
+        0 — неизвестно; 1 — норма (память присутствует); 2 — предупреждение/деградация; 3 — ошибка/отказ.
+
+
+        Нормой считается 1.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: датчик `Memory Status` из JSON мастер-элемента ipmi.get.'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s || String(s.id) !==\
+          \ 'Memory Status') { continue; }\n    var state = s.state || {};\n    var code = Number(state.state);\n    var text = String(state.text\
+          \ || '').toLowerCase();\n    if (/fail|critical|error|fault|non.?recover/.test(text)) { return '3'; }\n    if (/degrad|warn|non.?critical/.test(text))\
+          \ { return '2'; }\n    if (/presence detected|present|ok|normal|enabled/.test(text) || code === 64) { return '1'; }\n    return '0';\n\
+          }\nreturn '0';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      valuemap:
+        name: StoreOnce IPMI status
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: mem
+      triggers:
+      - uuid: 4aad2a811d93477ba8b8ae38ed1655d5
+        expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.memory.status)<>{$IPMI.STATUS.OK}
+        name: 'StoreOnce: Статус памяти не в норме'
+        priority: HIGH
+        description: 'Состояние памяти серверного узла отличается от нормы (код {ITEM.LASTVALUE1}, ожидается {$IPMI.STATUS.OK}). Триггер переходит
+          в состояние Ок, когда iLO сообщает о нормальном состоянии памяти.
+
+
+          Значение события:
+
+          iLO сообщает об ошибке, деградации или неопределённом состоянии памяти. Возможны потеря данных, сбои при работе StoreOnce и аварийное
+          завершение узла. Проверьте журнал iLO (IML), состояние модулей памяти и выполните диагностику серверного узла.'
+        manual_close: 'YES'
+        opdata: 'Статус: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+    - uuid: edd9fc2726584f35a6ace85f5461aa57
+      name: 'StoreOnce: IPMI: Fans redundancy'
+      type: DEPENDENT
+      key: storeonce.ipmi.fans.redundancy
+      delay: '0'
+      trends: 1095d
+      value_type: UNSIGNED
+      description: 'Обобщённое состояние резервирования вентиляторов по дискретному датчику iLO `Fans` (reading type discrete_redundancy). Показывает,
+        сохранена ли избыточность охлаждения серверного узла.
+
+
+        Значения метрики:
+
+        0 — неизвестно; 1 — полное резервирование (fully redundant); 2 — предупреждение/резервирование нарушено; 3 — ошибка/отказ.
+
+
+        Нормой считается 1.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: датчик `Fans` из JSON мастер-элемента ipmi.get.'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s || String(s.id) !==\
+          \ 'Fans') { continue; }\n    var state = s.state || {};\n    var code = Number(state.state);\n    var text = String(state.text || '').toLowerCase();\n\
+          \    if (/fail|critical|error|fault|non.?recover|not present|missing/.test(text)) { return '3'; }\n    if (/degrad|warn|non.?redundant|not\
+          \ redundant|redundancy lost|lost/.test(text)) { return '2'; }\n    if (/fully redundant|redundant|ok|normal|enabled/.test(text) || code\
+          \ === 1) { return '1'; }\n    return '0';\n}\nreturn '0';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      valuemap:
+        name: StoreOnce IPMI status
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: sensor
+      triggers:
+      - uuid: 054d148c2244430fafdeb26dc85bd68d
+        expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.fans.redundancy)<>{$IPMI.STATUS.OK}
+        name: 'StoreOnce: Нарушено резервирование вентиляторов'
+        priority: HIGH
+        description: 'Резервирование вентиляторов не соответствует норме (код состояния {ITEM.LASTVALUE1}, ожидается {$IPMI.STATUS.OK}). Триггер
+          переходит в состояние Ок, когда iLO сообщает о полном резервировании вентиляторов.
+
+
+          Значение события:
+
+          Отказ или недоступность части вентиляторов снижает эффективность охлаждения серверного узла СХД. При потере оставшихся вентиляторов
+          возможен перегрев и аварийное отключение. Проверьте вентиляторы, температуру в помещении и журнал iLO.'
+        manual_close: 'YES'
+        opdata: 'Статус: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+    - uuid: a3f088c584e14e2aa201925321e2de5d
+      name: 'StoreOnce: IPMI: Power supplies redundancy'
+      type: DEPENDENT
+      key: storeonce.ipmi.psu.redundancy
+      delay: '0'
+      trends: 1095d
+      value_type: UNSIGNED
+      description: 'Обобщённое состояние резервирования блоков питания по дискретному датчику iLO `Power Supplies` (reading type discrete_redundancy).
+        Показывает, сохранена ли избыточность питания серверного узла.
+
+
+        Значения метрики:
+
+        0 — неизвестно; 1 — полное резервирование (fully redundant); 2 — предупреждение/резервирование нарушено; 3 — ошибка/отказ.
+
+
+        Нормой считается 1.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: датчик `Power Supplies` из JSON мастер-элемента ipmi.get.'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s || String(s.id) !==\
+          \ 'Power Supplies') { continue; }\n    var state = s.state || {};\n    var code = Number(state.state);\n    var text = String(state.text\
+          \ || '').toLowerCase();\n    if (/fail|critical|error|fault|non.?recover|not present|missing/.test(text)) { return '3'; }\n    if (/degrad|warn|non.?redundant|not\
+          \ redundant|redundancy lost|lost/.test(text)) { return '2'; }\n    if (/fully redundant|redundant|ok|normal|enabled/.test(text) || code\
+          \ === 1) { return '1'; }\n    return '0';\n}\nreturn '0';"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      valuemap:
+        name: StoreOnce IPMI status
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: power
+      triggers:
+      - uuid: 9beffd01ac024952abca8ba9b4664d9f
+        expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.psu.redundancy)<>{$IPMI.STATUS.OK}
+        name: 'StoreOnce: Нарушено резервирование блоков питания'
+        priority: HIGH
+        description: 'Резервирование блоков питания не соответствует норме (код состояния {ITEM.LASTVALUE1}, ожидается {$IPMI.STATUS.OK}). Триггер
+          переходит в состояние Ок, когда iLO сообщает о полном резервировании блоков питания.
+
+
+          Значение события:
+
+          Один из блоков питания неисправен или отсутствует, либо резервирование потеряно. При отказе оставшегося блока питания серверный узел
+          СХД будет отключён. Проверьте блоки питания, кабели электропитания, индикацию iLO и журнал IML.'
+        manual_close: 'YES'
+        opdata: 'Статус: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+    - uuid: 07530b4a7e974dd2aef9c8a3757835f1
+      name: 'StoreOnce: IPMI: Power consumption'
+      type: DEPENDENT
+      key: storeonce.ipmi.power.consumption
+      delay: '0'
+      units: W
+      trends: 1095d
+      value_type: FLOAT
+      description: 'Текущая потребляемая мощность серверного узла StoreOnce по датчику iLO `PwrMeter Output`, Вт. Используется для диагностики
+        нагрузки, контроля электропитания и анализа трендов; порог срабатывания не задан, так как зависит от конфигурации блоков питания конкретного
+        узла.
+
+
+        Значения метрики:
+
+        Мощность в ваттах (в эталонном выводе 3540 — 240 Вт). Резкое изменение может указывать на рост нагрузки или изменение состава оборудования.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: поле value датчика `PwrMeter Output` из JSON мастер-элемента ipmi.get.'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (s && String(s.id) ===\
+          \ 'PwrMeter Output') {\n        var v = parseFloat(s.value);\n        return isNaN(v) ? '0' : String(v);\n    }\n}\nreturn '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: power
+    discovery_rules:
+    - uuid: 12126e76e4464f4cac30ba18a8674d63
+      name: 'StoreOnce: Temperature sensors'
+      type: DEPENDENT
+      key: storeonce.ipmi.temp.lld
+      delay: '0'
+      description: 'Низкоуровневое обнаружение температурных датчиков iLO (`sensor.type = temperature`, `reading.type = threshold` с числовым
+        значением). В LLD-макросах передаются очищенный идентификатор для ключа, исходное имя датчика и верхний критический порог из SDR iLO;
+        для датчиков без порога применяется резервный макрос {$IPMI.TEMP.CRIT}.
+
+
+        Источник: мастер-элемент ipmi.get (JSON).'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nif (!Array.isArray(sensors)) { throw new Error('ipmi.get: expected JSON array'); }\nvar res = [];\n\
+          var used = {};\nvar fallback = parseFloat('{$IPMI.TEMP.CRIT}');\nif (isNaN(fallback) || fallback <= 0) { fallback = 90; }\nfunction\
+          \ sid(v) {\n    var s = String(v).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');\n    return s === '' ? 'sensor' : s;\n}\n\
+          for (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s || !s.sensor || s.sensor.text !== 'temperature') { continue;\
+          \ }\n    if (!s.reading || s.reading.text !== 'threshold') { continue; }\n    if (typeof s.value === 'undefined' || s.value === null)\
+          \ { continue; }\n    var val = parseFloat(s.value);\n    if (isNaN(val)) { continue; }\n    var up = (s.threshold && s.threshold.upper)\
+          \ ? s.threshold.upper : {};\n    var crit = parseFloat(up.crit);\n    if (isNaN(crit) || crit <= 0) { crit = fallback; }\n    var id\
+          \ = sid(s.id);\n    if (used[id]) {\n        used[id]++;\n        id = id + '_' + used[id];\n    } else {\n        used[id] = 1;\n \
+          \   }\n    res.push({\n        '{#TEMP_ID}': id,\n        '{#TEMP_NAME}': String(s.id),\n        '{#TEMP_CRIT}': String(crit)\n    });\n\
+          }\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 5485e018cd054483a6adb3251b09c670
+        name: 'StoreOnce: Temperature [{#TEMP_NAME}]'
+        type: DEPENDENT
+        key: storeonce.ipmi.temp.value[{#TEMP_ID}]
+        delay: '0'
+        units: '!°C'
+        trends: 1095d
+        value_type: FLOAT
+        description: 'Текущая температура датчика iLO `{#TEMP_NAME}`, °C. Контролирует тепловой режим серверного узла StoreOnce: процессоров,
+          памяти, зон PCI/БП/батареи и впускного воздуха.
+
+
+          Значения метрики:
+
+          Температура в градусах Цельсия. Норма — не выше {#TEMP_CRIT} °C (верхний критический порог из SDR iLO или резервный макрос {$IPMI.TEMP.CRIT}).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: поле value датчика id=`{#TEMP_NAME}` из JSON мастер-элемента ipmi.get.'
+        master_item:
+          key: ipmi.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var sensors = JSON.parse(value);\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (s && String(s.id)\
+            \ === '{#TEMP_NAME}') {\n        var v = parseFloat(s.value);\n        return isNaN(v) ? '0' : String(v);\n    }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#TEMP_ID}'
+        trigger_prototypes:
+        - uuid: 7dea1fa70b02462aa9290e75fbe73bf3
+          expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.temp.value[{#TEMP_ID}])>{#TEMP_CRIT}
+          name: 'StoreOnce [Датчик {#TEMP_NAME}]: Высокая температура (более {#TEMP_CRIT} °C)'
+          priority: HIGH
+          description: 'Температура датчика {#TEMP_NAME} выше верхнего критического порога {#TEMP_CRIT} °C (текущее значение: {ITEM.LASTVALUE1}
+            °C). Триггер переходит в состояние Ок, когда температура опускается до порога или ниже.
+
+
+            Значение события:
+
+            Перегрев серверного узла СХД. Возможен отказ охлаждения (вентиляторы, фильтры, засорение воздуховодов), высокая температура в помещении
+            или повышенная нагрузка. При дальнейшем росте температуры возможно аварийное отключение узла и потеря доступа к данным. Проверьте
+            вентиляторы, температуру в помещении и журнал iLO.'
+          manual_close: 'YES'
+          opdata: 'Температура: {ITEM.LASTVALUE1} °C, порог: {#TEMP_CRIT} °C'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+    - uuid: bf9c19d1a0744e72af1cd3bb6be86f12
+      name: 'StoreOnce: Fans'
+      type: DEPENDENT
+      key: storeonce.ipmi.fan.lld
+      delay: '0'
+      description: 'Низкоуровневое обнаружение вентиляторов iLO по датчикам с идентификаторами `Fan N`, `Fan N DutyCycle` и `Fan N Presence`.
+        Количество вентиляторов зависит от конфигурации серверного узла; обнаруживается каждый индекс N, присутствующий хотя бы в одном датчике.
+
+
+        Источник: мастер-элемент ipmi.get (JSON).'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nif (!Array.isArray(sensors)) { throw new Error('ipmi.get: expected JSON array'); }\nvar idx = {};\n\
+          for (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s) { continue; }\n    var m = String(s.id || '').match(/^Fan\\\
+          s+(\\d+)(?:\\s|$)/);\n    if (m) { idx[m[1]] = true; }\n}\nvar keys = Object.keys(idx).sort(function (a, b) { return Number(a) - Number(b);\
+          \ });\nvar res = [];\nfor (var j = 0; j < keys.length; j++) {\n    res.push({\n        '{#FAN_INDEX}': keys[j],\n        '{#FAN_NAME}':\
+          \ 'Fan ' + keys[j]\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 0bc3c8c9a12d4b3ea77dc356e7fbd1b2
+        name: 'StoreOnce: Fan [{#FAN_NAME}]: Status'
+        type: DEPENDENT
+        key: storeonce.ipmi.fan.status[{#FAN_INDEX}]
+        delay: '0'
+        trends: 1095d
+        value_type: UNSIGNED
+        description: 'Обобщённый статус вентилятора {#FAN_NAME} по дискретным датчикам iLO `Fan {#FAN_INDEX}` (доступность) и `Fan {#FAN_INDEX}
+          Presence` (присутствие). Объединяет оба датчика в один код состояния, чтобы не создавать дублирующих событий.
+
+
+          Значения метрики:
+
+          0 — неизвестно; 1 — норма (вентилятор присутствует и доступен); 2 — предупреждение/деградация; 3 — ошибка/отказ или отсутствие.
+
+
+          Нормой считается 1.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: датчики `Fan {#FAN_INDEX}` и `Fan {#FAN_INDEX} Presence` из JSON мастер-элемента ipmi.get.'
+        master_item:
+          key: ipmi.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var sensors = JSON.parse(value);\nfunction find(id) {\n    for (var i = 0; i < sensors.length; i++) {\n        if (sensors[i] &&\
+            \ String(sensors[i].id) === id) { return sensors[i]; }\n    }\n    return null;\n}\nfunction txt(s) {\n    return String((s && s.state\
+            \ && s.state.text) || '').toLowerCase();\n}\nfunction code(s) {\n    var n = Number(s && s.state ? s.state.state : NaN);\n    return\
+            \ isNaN(n) ? -1 : n;\n}\nfunction normAvailability(s) {\n    if (!s) { return 0; }\n    var t = txt(s), c = code(s);\n    if (/fail|critical|error|fault|non.?recover/.test(t))\
+            \ { return 3; }\n    if (/degrad|warn|non.?critical/.test(t)) { return 2; }\n    if (c === 1 || /ok|normal|available|running|enabled|transition/.test(t))\
+            \ { return 1; }\n    return 0;\n}\nfunction normPresence(s) {\n    if (!s) { return 0; }\n    var t = txt(s), c = code(s);\n    if\
+            \ (/not present|absent|removed|missing|fail|critical|error/.test(t)) { return 3; }\n    if (/degrad|warn/.test(t)) { return 2; }\n\
+            \    if (c === 2 || /inserted|present/.test(t)) { return 1; }\n    return 0;\n}\nvar idx = '{#FAN_INDEX}';\nvar availability = normAvailability(find('Fan\
+            \ ' + idx));\nvar presence = normPresence(find('Fan ' + idx + ' Presence'));\nreturn String(Math.max(availability, presence));"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce IPMI status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#FAN_INDEX}'
+        trigger_prototypes:
+        - uuid: b98918a6659144e3a43b0a33090877d0
+          expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.fan.status[{#FAN_INDEX}])<>{$IPMI.STATUS.OK}
+          name: 'StoreOnce [Вентилятор {#FAN_INDEX}]: Состояние не в норме'
+          priority: HIGH
+          description: 'Статус вентилятора {#FAN_NAME} отличается от нормы (код состояния {ITEM.LASTVALUE1}, ожидается {$IPMI.STATUS.OK}). Триггер
+            переходит в состояние Ок, когда вентилятор снова присутствует и доступен.
+
+
+            Значение события:
+
+            iLO сообщает об отказе, отсутствии или неопределённом состоянии вентилятора. Это снижает эффективность охлаждения и может привести
+            к перегреву и аварийному отключению серверного узла СХД. Проверьте вентилятор, воздушный поток и журнал iLO.'
+          manual_close: 'YES'
+          opdata: 'Код состояния: {ITEM.LASTVALUE1}'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+      - uuid: 1bac46f51f224c6bae77048714fb96e7
+        name: 'StoreOnce: Fan [{#FAN_NAME}]: Speed (%)'
+        type: DEPENDENT
+        key: storeonce.ipmi.fan.duty[{#FAN_INDEX}]
+        delay: '0'
+        units: '%'
+        trends: 1095d
+        value_type: FLOAT
+        description: 'Заданная iLO скорость вентилятора {#FAN_NAME} в процентах от максимальной по датчику `Fan {#FAN_INDEX} DutyCycle`. Фактические
+          обороты (RPM) через ipmi.get для данного узла недоступны; процент используется для диагностики охлаждения и анализа трендов.
+
+
+          Значения метрики:
+
+          0–100 % (в эталонном выводе 3540 — 41.9–44.7 %). Рост до 100 % при нормальной температуре может указывать на проблемы охлаждения или
+          повышенную нагрузку.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: поле value датчика `Fan {#FAN_INDEX} DutyCycle` из JSON мастер-элемента ipmi.get.'
+        master_item:
+          key: ipmi.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var sensors = JSON.parse(value);\nvar id = 'Fan {#FAN_INDEX} DutyCycle';\nfor (var i = 0; i < sensors.length; i++) {\n    var s =\
+            \ sensors[i];\n    if (s && String(s.id) === id) {\n        var v = parseFloat(s.value);\n        return isNaN(v) ? '0' : String(v);\n\
+            \    }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: sensor
+        - tag: x_sensor
+          value: '{#FAN_INDEX}'
+    - uuid: f140ae73cf904aefaae4bac288390a84
+      name: 'StoreOnce: Power supplies'
+      type: DEPENDENT
+      key: storeonce.ipmi.psu.lld
+      delay: '0'
+      description: 'Низкоуровневое обнаружение блоков питания iLO по датчикам `PS N Presence`, `PS N Output` и `Power Supply N`. Количество блоков
+        питания зависит от конфигурации серверного узла; обнаруживается каждый индекс N, присутствующий хотя бы в одном датчике.
+
+
+        Источник: мастер-элемент ipmi.get (JSON).'
+      master_item:
+        key: ipmi.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var sensors = JSON.parse(value);\nif (!Array.isArray(sensors)) { throw new Error('ipmi.get: expected JSON array'); }\nvar idx = {};\n\
+          for (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n    if (!s) { continue; }\n    var id = String(s.id || '');\n \
+          \   var m = id.match(/^PS\\s+(\\d+)\\s+Presence$/) || id.match(/^Power Supply\\s+(\\d+)$/);\n    if (m) { idx[m[1]] = true; }\n}\nvar\
+          \ keys = Object.keys(idx).sort(function (a, b) { return Number(a) - Number(b); });\nvar res = [];\nfor (var j = 0; j < keys.length;\
+          \ j++) {\n    res.push({ '{#PSU_INDEX}': keys[j] });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: a5d0022dbd1d45e0a82a2ed3664ed276
+        name: 'StoreOnce: Power supply [{#PSU_INDEX}]: Status'
+        type: DEPENDENT
+        key: storeonce.ipmi.psu.status[{#PSU_INDEX}]
+        delay: '0'
+        trends: 1095d
+        value_type: UNSIGNED
+        description: 'Обобщённый статус блока питания {#PSU_INDEX} по дискретным датчикам iLO `Power Supply {#PSU_INDEX}` и `PS {#PSU_INDEX} Presence`.
+          Объединяет оба датчика в один код состояния.
+
+
+          Значения метрики:
+
+          0 — неизвестно; 1 — норма (блок питания присутствует и исправен); 2 — предупреждение/деградация; 3 — ошибка/отказ или отсутствие.
+
+
+          Нормой считается 1.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: датчики `Power Supply {#PSU_INDEX}` и `PS {#PSU_INDEX} Presence` из JSON мастер-элемента ipmi.get.'
+        master_item:
+          key: ipmi.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var sensors = JSON.parse(value);\nfunction find(id) {\n    for (var i = 0; i < sensors.length; i++) {\n        if (sensors[i] &&\
+            \ String(sensors[i].id) === id) { return sensors[i]; }\n    }\n    return null;\n}\nfunction txt(s) {\n    return String((s && s.state\
+            \ && s.state.text) || '').toLowerCase();\n}\nfunction code(s) {\n    var n = Number(s && s.state ? s.state.state : NaN);\n    return\
+            \ isNaN(n) ? -1 : n;\n}\nfunction normPresence(s) {\n    if (!s) { return 0; }\n    var t = txt(s), c = code(s);\n    if (/not present|absent|removed|missing|fail|critical|error/.test(t))\
+            \ { return 3; }\n    if (/degrad|warn/.test(t)) { return 2; }\n    if (c === 2 || /inserted|present/.test(t)) { return 1; }\n    return\
+            \ 0;\n}\nfunction normSupply(s) {\n    if (!s) { return 0; }\n    var t = txt(s), c = code(s);\n    if (/fail|critical|error|fault|non.?recover/.test(t))\
+            \ { return 3; }\n    if (/degrad|warn/.test(t)) { return 2; }\n    if (c === 1 || /presence detected|present|ok|normal|enabled/.test(t))\
+            \ { return 1; }\n    return 0;\n}\nvar idx = '{#PSU_INDEX}';\nvar supply = normSupply(find('Power Supply ' + idx));\nvar presence\
+            \ = normPresence(find('PS ' + idx + ' Presence'));\nreturn String(Math.max(supply, presence));"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        valuemap:
+          name: StoreOnce IPMI status
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: power
+        - tag: x_power
+          value: '{#PSU_INDEX}'
+        trigger_prototypes:
+        - uuid: cd717644bc3e4f49aa1a6c587261933b
+          expression: last(/DEV HP StoreOnce 3540 by IPMI/storeonce.ipmi.psu.status[{#PSU_INDEX}])<>{$IPMI.STATUS.OK}
+          name: 'StoreOnce [БП {#PSU_INDEX}]: Состояние не в норме'
+          priority: HIGH
+          description: 'Статус блока питания {#PSU_INDEX} отличается от нормы (код состояния {ITEM.LASTVALUE1}, ожидается {$IPMI.STATUS.OK}).
+            Триггер переходит в состояние Ок, когда блок питания снова присутствует и исправен.
+
+
+            Значение события:
+
+            iLO сообщает об отказе, отсутствии или неопределённом состоянии блока питания. При потере резервирования отказ второго блока питания
+            приведёт к отключению серверного узла СХД. Проверьте блок питания, кабель электропитания, индикацию iLO и журнал IML.'
+          manual_close: 'YES'
+          opdata: 'Код состояния: {ITEM.LASTVALUE1}'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+      - uuid: 48cb2ac40f1f40c9a97720cc5aa587ed
+        name: 'StoreOnce: Power supply [{#PSU_INDEX}]: Output power'
+        type: DEPENDENT
+        key: storeonce.ipmi.psu.output[{#PSU_INDEX}]
+        delay: '0'
+        units: W
+        trends: 1095d
+        value_type: FLOAT
+        description: 'Выходная мощность блока питания {#PSU_INDEX} по датчику iLO `PS {#PSU_INDEX} Output`, Вт. Используется для диагностики распределения
+          нагрузки между блоками питания и анализа трендов.
+
+
+          Значения метрики:
+
+          Мощность в ваттах (в эталонном выводе 3540 — 130 Вт для БП 1 и 115 Вт для БП 2). Суммарное потребление узла показывает элемент `StoreOnce:
+          IPMI: Power consumption`.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: поле value датчика `PS {#PSU_INDEX} Output` из JSON мастер-элемента ipmi.get.'
+        master_item:
+          key: ipmi.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var sensors = JSON.parse(value);\nvar id = 'PS {#PSU_INDEX} Output';\nfor (var i = 0; i < sensors.length; i++) {\n    var s = sensors[i];\n\
+            \    if (s && String(s.id) === id) {\n        var v = parseFloat(s.value);\n        return isNaN(v) ? '0' : String(v);\n    }\n}\n\
+            return '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: power
+        - tag: x_power
+          value: '{#PSU_INDEX}'
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce 3540 by IPMI
+    - tag: version
+      value: '20261216'
+    macros:
+    - macro: '{$IPMI.NODATA.TIME}'
+      value: 15m
+      description: Период отсутствия данных о датчиках IPMI, после которого формируется событие недоступности; должен быть не меньше трёх интервалов
+        опроса. (время, напр. 15m)
+    - macro: '{$IPMI.POLL.INTERVAL}'
+      value: 5m
+      description: Интервал опроса мастер-элемента ipmi.get (все датчики iLO за один запрос). (время, напр. 5m, максимум 1h)
+    - macro: '{$IPMI.SENSORS.MIN}'
+      value: '1'
+      description: Минимальное количество датчиков IPMI, при котором опрос считается успешным; меньшее значение формирует событие недоступности
+        IPMI. (число, 1)
+    - macro: '{$IPMI.STATUS.OK}'
+      value: '1'
+      description: Код состояния «норма» в value map `StoreOnce IPMI status`. (число, 1)
+    - macro: '{$IPMI.TEMP.CRIT}'
+      value: '90'
+      description: Резервный верхний критический порог температуры, °C, для датчиков, у которых iLO не передал порог threshold.upper.crit; для
+        остальных датчиков используется порог из SDR iLO. (число, °C, напр. 90)
+    dashboards:
+    - uuid: 1a8a5de2817f4e32a664402d48ee4995
+      name: StoreOnce 3540 IPMI
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: STOREONCE3540_IPMI_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Питание и охлаждение
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Потребление, резервирование БП/вентиляторов и статус памяти
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 3540 by IPMI
+              key: storeonce.ipmi.power.consumption
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 3540 by IPMI
+              key: storeonce.ipmi.psu.redundancy
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 3540 by IPMI
+              key: storeonce.ipmi.fans.redundancy
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 3540 by IPMI
+              key: storeonce.ipmi.memory.status
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+        - type: item
+          name: Доступность IPMI
+          x: '0'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Количество датчиков, полученных через ipmi.get за последний опрос
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 3540 by IPMI
+              key: storeonce.ipmi.sensors.count
+          - type: INTEGER
+            name: show.0
+            value: '1'
+    valuemaps:
+    - uuid: d65bb3ed232f4117abc25bf71242fffe
+      name: StoreOnce IPMI status
+      mappings:
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: ok
+      - value: '2'
+        newvalue: warning
+      - value: '3'
+        newvalue: critical

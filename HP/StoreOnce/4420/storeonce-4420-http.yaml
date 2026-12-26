@@ -1,0 +1,1982 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: c5d4a97eebc64f61aca7f997e7d544b8
+    name: Templates/Community/4420
+  templates:
+  - uuid: 35a6cab0b601427eab51d64b3097183a
+    template: DEV HP StoreOnce 4420 by HTTP
+    name: DEV HP StoreOnce 4420 by HTTP
+    description: 'Назначение шаблона:
+
+      Мониторинг прикладного уровня HPE StoreOnce 4420 через REST API 3.x. Собирает состояние кластера/федерации, модель, ёмкость и свободное
+      место, коэффициент дедупликации, service set''ы (health, replication health, housekeeping health, ёмкость, дедуп), NAS-сервисы и шары, Catalyst
+      stores. Формирует события о деградации/критическом состоянии, нарушении репликации, проблемах housekeeping, нехватке места и недоступности
+      Catalyst store.
+
+
+      Шаблон не заменяет аппаратный мониторинг iLO: для вентиляторов, датчиков, блоков питания, журнала IML и серверного узла используйте `DEV
+      HP StoreOnce 4420 by SSH`. Шаблон дополняет его логическими метриками, которых нет в iLO.
+
+
+      Требования шаблона:
+
+      StoreOnce 3.x с включённым REST API. Документированные endpoint''ы и поля относятся к StoreOnce 3.15–3.18; на 4420 с ПО 3.5.0-1302.1 (ранняя
+      ветка 3.x) REST API может отсутствовать или отличаться, поэтому шаблон требует обязательной проверки на устройстве. В макросах задаются
+      {$STORONCE.API.HOST} — management-VIP/адрес веб-консоли StoreOnce (не адрес iLO), {$STORONCE.API.USER}/{$STORONCE.API.PASSWORD} — учётная
+      запись с правами чтения. REST 3.x использует XML и Basic auth. Проверка TLS-сертификата в тестовом шаблоне отключена; для прода включите
+      её и установите сертификат. Формат полей взят из HPE REST API 3.18 и реализации Centreon/hpestorapi; перед эксплуатацией проверьте ответы
+      endpoint''ов на конкретной прошивке. Если REST на 3.5.0 недоступен, используйте SNMP-шаблон и CLI StoreOnce на management-адресе (не iLO).'
+    groups:
+    - name: Templates/Community/4420
+    items:
+    - uuid: 0694d37097a34ae8a6b4028315161cdd
+      name: 'StoreOnce: Cluster: Get information (master)'
+      type: HTTP_AGENT
+      key: storeonce.cluster
+      delay: '{$STORONCE.API.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      url: '{$STORONCE.API.SCHEME}://{$STORONCE.API.HOST}:{$STORONCE.API.PORT}{$STORONCE.API.PATH}/cluster'
+      request_method: GET
+      retrieve_mode: BODY
+      headers:
+      - name: Accept
+        value: text/xml
+      follow_redirects: 'YES'
+      authtype: BASIC
+      username: '{$STORONCE.API.USER}'
+      password: '{$STORONCE.API.PASSWORD}'
+      verify_peer: 'NO'
+      verify_host: 'NO'
+      timeout: '{$STORONCE.API.TIMEOUT}'
+      description: 'XML-ответ REST API 3.x `GET /storeonceservices/cluster`: кластер или федерация — имя, серийный номер, healthLevel, ёмкость,
+        свободное место и коэффициент дедупликации.
+
+
+        Получение метрики:
+
+        HTTP agent, Basic auth {$STORONCE.API.USER}/{$STORONCE.API.PASSWORD}, Accept: text/xml. Проверка TLS-сертификата в тестовом шаблоне отключена.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: c835611d75da4a6aa2885fe3e4707c09
+      name: 'StoreOnce: Service sets: Get information (master)'
+      type: HTTP_AGENT
+      key: storeonce.servicesets
+      delay: '{$STORONCE.API.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      url: '{$STORONCE.API.SCHEME}://{$STORONCE.API.HOST}:{$STORONCE.API.PORT}{$STORONCE.API.PATH}/cluster/servicesets'
+      request_method: GET
+      retrieve_mode: BODY
+      headers:
+      - name: Accept
+        value: text/xml
+      follow_redirects: 'YES'
+      authtype: BASIC
+      username: '{$STORONCE.API.USER}'
+      password: '{$STORONCE.API.PASSWORD}'
+      verify_peer: 'NO'
+      verify_host: 'NO'
+      timeout: '{$STORONCE.API.TIMEOUT}'
+      description: 'XML-ответ REST API 3.x `GET /storeonceservices/cluster/servicesets`: список service set''ов с health, replication health,
+        housekeeping health, ёмкостью, свободным местом и дедупликацией.
+
+
+        Получение метрики:
+
+        HTTP agent, Basic auth {$STORONCE.API.USER}/{$STORONCE.API.PASSWORD}, Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: f5f27c56d763443aabde9df21a696213
+      name: 'StoreOnce: NAS: Get information (master)'
+      type: HTTP_AGENT
+      key: storeonce.nas
+      delay: '{$STORONCE.API.INVENTORY.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      url: '{$STORONCE.API.SCHEME}://{$STORONCE.API.HOST}:{$STORONCE.API.PORT}{$STORONCE.API.PATH}/cluster/servicesets/*all*/services/nas'
+      request_method: GET
+      retrieve_mode: BODY
+      headers:
+      - name: Accept
+        value: text/xml
+      follow_redirects: 'YES'
+      authtype: BASIC
+      username: '{$STORONCE.API.USER}'
+      password: '{$STORONCE.API.PASSWORD}'
+      verify_peer: 'NO'
+      verify_host: 'NO'
+      timeout: '{$STORONCE.API.TIMEOUT}'
+      description: 'XML-ответ REST API 3.x `GET /storeonceservices/cluster/servicesets/*all*/services/nas`: NAS-сервисы, их состояние, состояние
+        репликации и список шар.
+
+
+        Получение метрики:
+
+        HTTP agent, Basic auth {$STORONCE.API.USER}/{$STORONCE.API.PASSWORD}, Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: dd5aa29a66c64ff0ab1a095737e0df39
+      name: 'StoreOnce: Catalyst: Get information (master)'
+      type: HTTP_AGENT
+      key: storeonce.cat
+      delay: '{$STORONCE.API.INVENTORY.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      url: '{$STORONCE.API.SCHEME}://{$STORONCE.API.HOST}:{$STORONCE.API.PORT}{$STORONCE.API.PATH}/cluster/servicesets/*all*/teaming/services/cat/stores'
+      request_method: GET
+      retrieve_mode: BODY
+      headers:
+      - name: Accept
+        value: text/xml
+      follow_redirects: 'YES'
+      authtype: BASIC
+      username: '{$STORONCE.API.USER}'
+      password: '{$STORONCE.API.PASSWORD}'
+      verify_peer: 'NO'
+      verify_host: 'NO'
+      timeout: '{$STORONCE.API.TIMEOUT}'
+      description: 'XML-ответ REST API 3.x `GET /storeonceservices/cluster/servicesets/*all*/teaming/services/cat/stores`: federated Catalyst
+        stores — состояние, online, занято, дедупликация и число элементов.
+
+
+        Получение метрики:
+
+        HTTP agent, Basic auth {$STORONCE.API.USER}/{$STORONCE.API.PASSWORD}, Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: d4eba87dceb44f60a1258fe561f72a7c
+      name: 'StoreOnce: Cluster: Poll status'
+      type: DEPENDENT
+      key: storeonce.cluster.poll
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Результат проверки XML-ответа `/cluster`.
+
+
+        Значения метрики:
+
+        1 — ответ получен и содержит `<cluster>` с `healthLevel`;
+
+        0 — ошибка HTTP, пустой ответ или изменился формат XML.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nif (!blocks.length) { return '0'; }\n\
+          for (var i = 0; i < blocks.length; i++) {\n    if (xmlProp(blocks[i], 'healthLevel') !== '') { return '1'; }\n}\nreturn '0';"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      triggers:
+      - uuid: bedb7409b53b4092aefcdbc37fb47075
+        expression: nodata(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.poll,{$STORONCE.API.NODATA.TIME})=1
+        name: 'StoreOnce: Нет данных'
+        priority: DISASTER
+        description: 'От элемента `StoreOnce: Cluster: Poll status` не поступало данных более {$STORONCE.API.NODATA.TIME}. Триггер переходит в
+          ОК при возобновлении опроса.
+
+
+          Значение события:
+
+          REST API StoreOnce недоступен: неверны {$STORONCE.API.HOST}/{$STORONCE.API.PORT}/{$STORONCE.API.PATH}, учётные данные {$STORONCE.API.USER},
+          сертификат TLS или сеть. Без данных невозможно оценить ёмкость и состояние кластера.'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: Нет данных более {$STORONCE.API.NODATA.TIME}
+      - uuid: 74587bd87cb34875acd616894780cdfd
+        expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.poll)={$STORONCE.POLL.ERR}
+        name: 'StoreOnce: Ошибка получения данных'
+        priority: HIGH
+        description: 'REST API ответил, но XML не содержит ожидаемых полей `<cluster><properties>`. Триггер переходит в ОК после успешного разбора.
+
+
+          Значение события:
+
+          Изменился формат XML, версия API не 3.x или учётная запись не имеет прав. Проверьте ответ `GET /storeonceservices/cluster`.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: 'Результат проверки: {ITEM.LASTVALUE1}'
+    - uuid: fa7433ecd1ed4963a7a3feb8c4603939
+      name: 'StoreOnce: Cluster: Name'
+      type: DEPENDENT
+      key: storeonce.cluster.name
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Имя кластера/федерации (`applianceName`).
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, свойство `applianceName`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nvar b = blocks.length ? blocks[0] : String(value);\n\
+          return xmlProp(b, 'applianceName');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+    - uuid: ae4bf7ca464845fda282551b59e83e65
+      name: 'StoreOnce: Cluster: Serial number'
+      type: DEPENDENT
+      key: storeonce.cluster.serial
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Серийный номер кластера (`serialNumber`).
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, свойство `serialNumber`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nvar b = blocks.length ? blocks[0] : String(value);\n\
+          return xmlProp(b, 'serialNumber');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+    - uuid: e0d189c6aa534126a453c91441a4e08e
+      name: 'StoreOnce: Cluster: Model'
+      type: DEPENDENT
+      key: storeonce.cluster.model
+      delay: '0'
+      history: 7d
+      value_type: CHAR
+      description: 'Модель/класс продукта кластера (`productClass`), например `StoreOnce 4420`.
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, свойство `productClass`. Если поле отсутствует в конкретной прошивке, элемент возвращает пустое значение.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nvar b = blocks.length ? blocks[0] : String(value);\n\
+          return xmlProp(b, 'productClass');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+    - uuid: ff997e3839b6491ea7b44ebf2d0b3d7a
+      name: 'StoreOnce: Cluster: Health'
+      type: DEPENDENT
+      key: storeonce.cluster.health
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Обобщённое состояние кластера (`healthLevel`).
+
+
+        Значения метрики:
+
+        0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+        Нормой считается 1. Значения 3–4 требуют реакции.
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, свойство `healthLevel`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nvar b = blocks.length ? blocks[0] : String(value);\n\
+          return String(xmlNum(b, 'healthLevel'));"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      valuemap:
+        name: StoreOnce health
+      triggers:
+      - uuid: 178c4b5983064856a873467307352220
+        expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.health)>={$STORONCE.HEALTH.WARN}
+        name: 'StoreOnce: Кластер: Состояние не OK'
+        priority: AVERAGE
+        description: 'Кластер находится в состоянии warning/information (healthLevel {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК, когда
+          healthLevel становится 1.
+
+
+          Значение события:
+
+          Деградация кластера StoreOnce. Проверьте service set''ы, репликацию, housekeeping и журнал событий. Триггер зависит от критического
+          триггера кластера.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+        dependencies:
+        - name: 'StoreOnce: Кластер: Критическое состояние'
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.health)>={$STORONCE.HEALTH.CRIT}
+      - uuid: d17d0f815bbd41b6a390a1ee3f594742
+        expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.health)>={$STORONCE.HEALTH.CRIT}
+        name: 'StoreOnce: Кластер: Критическое состояние'
+        priority: HIGH
+        description: 'Кластер находится в критическом состоянии (healthLevel {ITEM.LASTVALUE1}). Триггер переходит в ОК, когда healthLevel становится
+          1.
+
+
+          Значение события:
+
+          Критическая ошибка кластера StoreOnce. Возможна потеря доступа к резервным копиям. Проверьте питание, диски, сервисы и журнал StoreOnce.'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+    - uuid: 66bbc745eab64a35a2046a82e708e16d
+      name: 'StoreOnce: Cluster: Capacity'
+      type: DEPENDENT
+      key: storeonce.cluster.capacity
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Суммарная ёмкость кластера/федерации.
+
+
+        Значения метрики:
+
+        Байты. Для API 3.x используется `capacity` (ГБ) с пересчётом в байты; если поле отсутствует — `localCapacityBytes`.
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, сумма по всем `<cluster>`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nif (!blocks.length) { blocks = [String(value)];\
+          \ }\nvar total = 0;\nfor (var i = 0; i < blocks.length; i++) {\n    var b = xmlNum(blocks[i], 'capacity');\n    if (b > 0) { total +=\
+          \ b * 1024 * 1024 * 1024; }\n    else { total += xmlNum(blocks[i], 'localCapacityBytes'); }\n}\nreturn String(Math.round(total));"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: 4e4d4d501acc47d8aa02199982e055f4
+      name: 'StoreOnce: Cluster: Free space'
+      type: DEPENDENT
+      key: storeonce.cluster.free
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Свободное место кластера/федерации.
+
+
+        Значения метрики:
+
+        Байты. Для API 3.x используется `freeSpace` (ГБ) с пересчётом в байты; если поле отсутствует — `localFreeBytes`.
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, сумма по всем `<cluster>`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nif (!blocks.length) { blocks = [String(value)];\
+          \ }\nvar total = 0;\nfor (var i = 0; i < blocks.length; i++) {\n    var b = xmlNum(blocks[i], 'freeSpace');\n    if (b > 0) { total\
+          \ += b * 1024 * 1024 * 1024; }\n    else { total += xmlNum(blocks[i], 'localFreeBytes'); }\n}\nreturn String(Math.round(total));"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: 4ef16753ee204b8aabbc64c1f9277e7d
+      name: 'StoreOnce: Cluster: Used space'
+      type: DEPENDENT
+      key: storeonce.cluster.used
+      delay: '0'
+      history: 31d
+      value_type: UNSIGNED
+      description: 'Занятое место кластера/федерации (capacity − freeSpace).
+
+
+        Значения метрики:
+
+        Байты. Рассчитывается как разница суммарной ёмкости и свободного места.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: вычисление по `capacity`/`freeSpace` (или `localCapacityBytes`/`localFreeBytes`).'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nif (!blocks.length) { blocks = [String(value)];\
+          \ }\nvar cap = 0, free = 0;\nfor (var i = 0; i < blocks.length; i++) {\n    var c = xmlNum(blocks[i], 'capacity');\n    var f = xmlNum(blocks[i],\
+          \ 'freeSpace');\n    if (c > 0) { c = c * 1024 * 1024 * 1024; } else { c = xmlNum(blocks[i], 'localCapacityBytes'); }\n    if (f > 0)\
+          \ { f = f * 1024 * 1024 * 1024; } else { f = xmlNum(blocks[i], 'localFreeBytes'); }\n    cap += c;\n    free += f;\n}\nreturn String(Math.max(0,\
+          \ Math.round(cap - free)));"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: 5da91a675fbe49a6a2ff8f5302afc71c
+      name: 'StoreOnce: Cluster: Used space (%)'
+      type: DEPENDENT
+      key: storeonce.cluster.used.pct
+      delay: '0'
+      history: 31d
+      value_type: FLOAT
+      description: 'Доля занятого места кластера/федерации, %.
+
+
+        Значения метрики:
+
+        0–100 %. Норма — ниже {$STORONCE.CAPACITY.WARN} %; предупреждение — выше {$STORONCE.CAPACITY.WARN} %; критично — выше {$STORONCE.CAPACITY.CRIT}
+        %.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: (capacity − freeSpace) / capacity × 100.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nif (!blocks.length) { blocks = [String(value)];\
+          \ }\nvar cap = 0, free = 0;\nfor (var i = 0; i < blocks.length; i++) {\n    var c = xmlNum(blocks[i], 'capacity');\n    var f = xmlNum(blocks[i],\
+          \ 'freeSpace');\n    if (c > 0) { c = c * 1024 * 1024 * 1024; } else { c = xmlNum(blocks[i], 'localCapacityBytes'); }\n    if (f > 0)\
+          \ { f = f * 1024 * 1024 * 1024; } else { f = xmlNum(blocks[i], 'localFreeBytes'); }\n    cap += c;\n    free += f;\n}\nif (cap <= 0)\
+          \ { return '0'; }\nreturn String(Math.round((cap - free) / cap * 10000) / 100);"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: '%'
+      triggers:
+      - uuid: 046db1ead1a44befad973d9431596f1c
+        expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.used.pct,#3)>{$STORONCE.CAPACITY.WARN}
+        name: 'StoreOnce: Кластер: Заканчивается место'
+        priority: AVERAGE
+        description: 'Занято более {$STORONCE.CAPACITY.WARN} % ёмкости кластера (текущее значение {ITEM.LASTVALUE1} %). Триггер переходит в ОК,
+          когда занятость опускается ниже порога.
+
+
+          Значение события:
+
+          Свободное место кластера заканчивается. При достижении {$STORONCE.CAPACITY.CRIT} % возможна остановка записи. Освободите место или расширьте
+          кластер. Триггер зависит от критического порога занятости.'
+        tags:
+        - tag: scope
+          value: capacity
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: 'Занято: {ITEM.LASTVALUE1} %, порог: {$STORONCE.CAPACITY.WARN} %'
+        dependencies:
+        - name: 'StoreOnce: Кластер: Критически заканчивается место'
+          expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.used.pct,#3)>{$STORONCE.CAPACITY.CRIT}
+      - uuid: bf7e9a8e2d134dc7a5bf06ca11e41d14
+        expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.cluster.used.pct,#3)>{$STORONCE.CAPACITY.CRIT}
+        name: 'StoreOnce: Кластер: Критически заканчивается место'
+        priority: HIGH
+        description: 'Занято более {$STORONCE.CAPACITY.CRIT} % ёмкости кластера (текущее значение {ITEM.LASTVALUE1} %). Триггер переходит в ОК,
+          когда занятость опускается ниже порога.
+
+
+          Значение события:
+
+          Свободное место практически исчерпано. Возможна остановка записи и потеря резервных копий. Требуется немедленно освободить место или
+          расширить кластер.'
+        tags:
+        - tag: scope
+          value: capacity
+        - tag: SOK
+          value: HW
+        manual_close: 'YES'
+        opdata: 'Занято: {ITEM.LASTVALUE1} %, порог: {$STORONCE.CAPACITY.CRIT} %'
+    - uuid: d8c353b3465042fdab4bb51c57f6341c
+      name: 'StoreOnce: Cluster: Deduplication ratio'
+      type: DEPENDENT
+      key: storeonce.cluster.dedup
+      delay: '0'
+      history: 31d
+      value_type: FLOAT
+      description: 'Коэффициент дедупликации кластера (`dedupeRatio`).
+
+
+        Значения метрики:
+
+        Отношение исходного объёма к занятому; 1 — дедупликация отсутствует, больше 1 — данные сжаты. Значение зависит от типа данных и не имеет
+        универсального порога.
+
+
+        Получение метрики:
+
+        REST API 3.x `GET /cluster`, свойство `dedupeRatio`.'
+      master_item:
+        key: storeonce.cluster
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'cluster');\nvar b = blocks.length ? blocks[0] : String(value);\n\
+          return String(xmlNum(b, 'dedupeRatio'));"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+    discovery_rules:
+    - uuid: dd20b20cff024646a9a9280ad377c76b
+      name: 'StoreOnce: Service sets'
+      type: DEPENDENT
+      key: storeonce.servicesets.lld
+      delay: '0'
+      description: 'Обнаружение service set''ов по XML `GET /cluster/servicesets` (элементы `<serviceset>`).
+
+
+        Макросы: `{#SSID}` — идентификатор service set''а, `{#ALIAS}` — отображаемое имя, `{#IDX}` — индекс для ключей и тегов.'
+      master_item:
+        key: storeonce.servicesets
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar res = [];\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i <\
+          \ blocks.length; i++) {\n    var b = blocks[i];\n    var ssid = xmlProp(b, 'ssid');\n    if (ssid === '') { continue; }\n    var alias\
+          \ = xmlProp(b, 'alias');\n    res.push({\n        '{#SSID}': ssid,\n        '{#ALIAS}': alias === '' ? ssid : alias,\n        '{#IDX}':\
+          \ ssid\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: a5958e76dee24befa10d52176528429c
+        name: 'StoreOnce: Service set [{#ALIAS}]: Health'
+        type: DEPENDENT
+        key: storeonce.serviceset.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Обобщённое состояние service set''а {#ALIAS} (`healthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `healthLevel` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'healthLevel')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: f72d322b753041eead7dc55e7d7410d5
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Состояние не OK'
+          priority: AVERAGE
+          description: 'Service set {#ALIAS} находится в состоянии warning/information (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК,
+            когда healthLevel становится 1.
+
+
+            Значение события:
+
+            Деградация service set''а: проблемы с доступом, репликацией или обслуживанием. Проверьте состояние сервисов и журнал событий StoreOnce.
+            Триггер зависит от критического триггера состояния.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: f191510bd073497ead327904f3c9ef8a
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние'
+          priority: HIGH
+          description: 'Service set {#ALIAS} находится в критическом состоянии (healthLevel {ITEM.LASTVALUE1}). Триггер переходит в ОК, когда
+            healthLevel становится 1.
+
+
+            Значение события:
+
+            Service set недоступен или работает с критической ошибкой. Возможна потеря доступа к NAS/Catalyst/VTL. Проверьте питание, диски, сервисы
+            и журнал StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+      - uuid: f09b815c81ed41b8ad0482b8f131bfdc
+        name: 'StoreOnce: Service set [{#ALIAS}]: Replication health'
+        type: DEPENDENT
+        key: storeonce.serviceset.rep.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние репликации service set''а {#ALIAS} (`repHealthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `repHealthLevel` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'repHealthLevel')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: ca1c4001426e4b4ba7e7188e6d5c3d5f
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.rep.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Репликация не OK'
+          priority: AVERAGE
+          description: 'Репликация service set''а {#ALIAS} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК при восстановлении
+            репликации.
+
+
+            Значение события:
+
+            Нарушена репликация данных. Проверьте состояние партнёра, сеть и задания репликации. Триггер зависит от критического триггера репликации.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'repHealthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние репликации'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.rep.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: c645129ca8194f5ba981263c04eec6cf
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.rep.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние репликации'
+          priority: HIGH
+          description: 'Репликация service set''а {#ALIAS} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК при восстановлении
+            репликации.
+
+
+            Значение события:
+
+            Репликация остановлена или завершилась ошибкой. Данные на партнёре могут быть неактуальны. Проверьте задания репликации и доступность
+            партнёра.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'repHealthLevel: {ITEM.LASTVALUE1}'
+      - uuid: 869f536acbb1439fa1d2a9ede850eabc
+        name: 'StoreOnce: Service set [{#ALIAS}]: Housekeeping health'
+        type: DEPENDENT
+        key: storeonce.serviceset.hk.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние регламентных процедур service set''а {#ALIAS} (`housekeepingHealthLevel`): дедупликация, очистка, обслуживание.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `housekeepingHealthLevel` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'housekeepingHealthLevel')); }\n}\n\
+            return '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: ea8571383f4f41f1a939a56b34c6c09e
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.hk.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Housekeeping не OK'
+          priority: AVERAGE
+          description: 'Регламентные процедуры service set''а {#ALIAS} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит
+            в ОК после восстановления housekeeping.
+
+
+            Значение события:
+
+            Дедупликация/очистка/обслуживание выполняются с ошибками или задерживаются. Это может привести к росту занятого места и деградации
+            дедупликации.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'housekeepingHealthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние housekeeping'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.hk.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: 4b7a4de3cc36412ba750371bed4608be
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.hk.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Критическое состояние housekeeping'
+          priority: HIGH
+          description: 'Регламентные процедуры service set''а {#ALIAS} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК
+            после восстановления housekeeping.
+
+
+            Значение события:
+
+            Процедуры дедупликации/очистки не выполняются. Занятое место может расти, дедупликация деградировать. Проверьте журнал StoreOnce и
+            свободное место.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'housekeepingHealthLevel: {ITEM.LASTVALUE1}'
+      - uuid: 71f004762b114c2daaac6dac9301051b
+        name: 'StoreOnce: Service set [{#ALIAS}]: Capacity'
+        type: DEPENDENT
+        key: storeonce.serviceset.capacity[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Ёмкость service set''а {#ALIAS} (`capacityBytes`).
+
+
+          Значения метрики:
+
+          Байты.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `capacityBytes` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'capacityBytes')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        units: B
+      - uuid: 7d2592c619164c68a4067051f016c406
+        name: 'StoreOnce: Service set [{#ALIAS}]: Free space'
+        type: DEPENDENT
+        key: storeonce.serviceset.free[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Свободное место service set''а {#ALIAS} (`freeBytes`).
+
+
+          Значения метрики:
+
+          Байты.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `freeBytes` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'freeBytes')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        units: B
+      - uuid: bfa23761c702486ca2cfb8fac4e90e64
+        name: 'StoreOnce: Service set [{#ALIAS}]: Used space'
+        type: DEPENDENT
+        key: storeonce.serviceset.used[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Занятое место service set''а {#ALIAS} (capacityBytes − freeBytes).
+
+
+          Значения метрики:
+
+          Байты.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, вычисление по `capacityBytes`/`freeBytes` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') {\n        var cap = xmlNum(blocks[i], 'capacityBytes');\n        var\
+            \ free = xmlNum(blocks[i], 'freeBytes');\n        return String(Math.max(0, Math.round(cap - free)));\n    }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        units: B
+      - uuid: cb64b1a581f540ffac0b3271ea24dc4a
+        name: 'StoreOnce: Service set [{#ALIAS}]: Used space (%)'
+        type: DEPENDENT
+        key: storeonce.serviceset.used.pct[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: FLOAT
+        description: 'Доля занятого места service set''а {#ALIAS}, %.
+
+
+          Значения метрики:
+
+          0–100 %. Норма — ниже {$STORONCE.CAPACITY.WARN} %; предупреждение — выше {$STORONCE.CAPACITY.WARN} %; критично — выше {$STORONCE.CAPACITY.CRIT}
+          %.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, вычисление по `capacityBytes`/`freeBytes` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') {\n        var cap = xmlNum(blocks[i], 'capacityBytes');\n        var\
+            \ free = xmlNum(blocks[i], 'freeBytes');\n        if (cap <= 0) { return '0'; }\n        return String(Math.round((cap - free) / cap\
+            \ * 10000) / 100);\n    }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        units: '%'
+        trigger_prototypes:
+        - uuid: ee9dae84671c435eae32e31d422d5430
+          expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.used.pct[{#IDX}],#3)>{$STORONCE.CAPACITY.WARN}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Заканчивается место'
+          priority: AVERAGE
+          description: 'Занято более {$STORONCE.CAPACITY.WARN} % ёмкости service set''а {#ALIAS} (текущее значение {ITEM.LASTVALUE1} %). Триггер
+            переходит в ОК, когда занятость опускается ниже порога.
+
+
+            Значение события:
+
+            Свободное место service set''а заканчивается. При достижении {$STORONCE.CAPACITY.CRIT} % возможна остановка записи. Освободите место
+            или расширьте service set. Триггер зависит от критического порога занятости.'
+          tags:
+          - tag: scope
+            value: capacity
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Занято: {ITEM.LASTVALUE1} %, порог: {$STORONCE.CAPACITY.WARN} %'
+          dependencies:
+          - name: 'StoreOnce: Service set [{#ALIAS}]: Критически заканчивается место'
+            expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.used.pct[{#IDX}],#3)>{$STORONCE.CAPACITY.CRIT}
+        - uuid: 94575f06268e425ca4ff77772c684d0e
+          expression: min(/DEV HP StoreOnce 4420 by HTTP/storeonce.serviceset.used.pct[{#IDX}],#3)>{$STORONCE.CAPACITY.CRIT}
+          name: 'StoreOnce: Service set [{#ALIAS}]: Критически заканчивается место'
+          priority: HIGH
+          description: 'Занято более {$STORONCE.CAPACITY.CRIT} % ёмкости service set''а {#ALIAS} (текущее значение {ITEM.LASTVALUE1} %). Триггер
+            переходит в ОК, когда занятость опускается ниже порога.
+
+
+            Значение события:
+
+            Свободное место практически исчерпано. Возможна остановка записи и потеря резервных копий. Требуется немедленно освободить место или
+            расширить service set.'
+          tags:
+          - tag: scope
+            value: capacity
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'Занято: {ITEM.LASTVALUE1} %, порог: {$STORONCE.CAPACITY.CRIT} %'
+      - uuid: be9718837b71493da038a9eab7d78e85
+        name: 'StoreOnce: Service set [{#ALIAS}]: Deduplication ratio'
+        type: DEPENDENT
+        key: storeonce.serviceset.dedup[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: FLOAT
+        description: 'Коэффициент дедупликации service set''а {#ALIAS} (`dedupeRatio`).
+
+
+          Значения метрики:
+
+          Отношение исходного объёма к занятому; 1 — дедупликация отсутствует.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets`, свойство `dedupeRatio` service set''а `{#SSID}`.'
+        master_item:
+          key: storeonce.servicesets
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'serviceset');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return String(xmlNum(blocks[i], 'dedupeRatio')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+      trigger_prototypes: []
+    - uuid: 6fb503088b734ee0ac2a6f0c692dda48
+      name: 'StoreOnce: NAS services'
+      type: DEPENDENT
+      key: storeonce.nas.lld
+      delay: '0'
+      description: 'Обнаружение NAS-сервисов по XML `GET /cluster/servicesets/*all*/services/nas` (элементы `<service>`).
+
+
+        Макросы: `{#SSID}` — идентификатор service set''а, `{#IDX}` — индекс для ключей и тегов.'
+      master_item:
+        key: storeonce.nas
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar res = [];\nvar blocks = xmlBlocks(value, 'service');\nfor (var i = 0; i < blocks.length;\
+          \ i++) {\n    var b = blocks[i];\n    var ssid = xmlProp(b, 'ssid');\n    if (ssid === '') { continue; }\n    res.push({\n        '{#SSID}':\
+          \ ssid,\n        '{#IDX}': ssid\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 040b8e594aa7422ea4fcc16ee380b251
+        name: 'StoreOnce: NAS [{#SSID}]: Health'
+        type: DEPENDENT
+        key: storeonce.nas.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние NAS-сервиса service set''а {#SSID} (`nasHealthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/services/nas`, свойство `nasHealthLevel`.'
+        master_item:
+          key: storeonce.nas
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'service');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return xmlProp(blocks[i], 'nasHealthLevel'); }\n}\nreturn '';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: 3479c19a334d44d8a3604c6e4c79771c
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: NAS [{#SSID}]: Состояние не OK'
+          priority: AVERAGE
+          description: 'NAS-сервис service set''а {#SSID} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            NAS-доступ деградирован. Проверьте состояние service set''а и шар. Триггер зависит от критического триггера NAS.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'nasHealthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: NAS [{#SSID}]: Критическое состояние'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: 2ea4253559be4d88a19979064f0c7ec0
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: NAS [{#SSID}]: Критическое состояние'
+          priority: HIGH
+          description: 'NAS-сервис service set''а {#SSID} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            NAS-доступ может быть полностью потерян. Проверьте service set, сеть и журнал StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'nasHealthLevel: {ITEM.LASTVALUE1}'
+      - uuid: f9e589bb27484858ad4f5a0f1ade0a28
+        name: 'StoreOnce: NAS [{#SSID}]: Replication health'
+        type: DEPENDENT
+        key: storeonce.nas.rep.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние репликации NAS-сервиса {#SSID} (`repHealthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/services/nas`, свойство `repHealthLevel`.'
+        master_item:
+          key: storeonce.nas
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'service');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'ssid') === '{#SSID}') { return xmlProp(blocks[i], 'repHealthLevel'); }\n}\nreturn '';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: 1d31e1d568cb4f42ae430a1346dbc42f
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.rep.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: NAS [{#SSID}]: Репликация не OK'
+          priority: AVERAGE
+          description: 'Репликация NAS-сервиса {#SSID} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            Репликация NAS-данных нарушена. Проверьте партнёра и задания репликации.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'repHealthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: NAS [{#SSID}]: Критическое состояние репликации'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.rep.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: 488a4d40d6d94f54afd852e8dc8e31c8
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.rep.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: NAS [{#SSID}]: Критическое состояние репликации'
+          priority: HIGH
+          description: 'Репликация NAS-сервиса {#SSID} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            Репликация NAS-данных остановлена. Данные на партнёре могут быть неактуальны.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'repHealthLevel: {ITEM.LASTVALUE1}'
+      trigger_prototypes: []
+    - uuid: 4b0aca1251c54c51a19fd1af7344ecf1
+      name: 'StoreOnce: NAS shares'
+      type: DEPENDENT
+      key: storeonce.nas.share.lld
+      delay: '0'
+      description: 'Обнаружение NAS-шар по XML `GET /cluster/servicesets/*all*/services/nas` (элементы `<item>` внутри `<shares>`).
+
+
+        Макросы: `{#SSID}` — service set, `{#SHARE}` — идентификатор шары, `{#IDX}` — `ssid.share`.'
+      master_item:
+        key: storeonce.nas
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar res = [];\nvar services = xmlBlocks(value, 'service');\nfor (var i = 0; i < services.length;\
+          \ i++) {\n    var ssid = xmlProp(services[i], 'ssid');\n    if (ssid === '') { continue; }\n    var items = xmlBlocks(services[i], 'item');\n\
+          \    for (var j = 0; j < items.length; j++) {\n        var id = xmlProp(items[j], 'id');\n        if (id === '') { continue; }\n   \
+          \     res.push({\n            '{#SSID}': ssid,\n            '{#SHARE}': id,\n            '{#IDX}': ssid + '.' + id\n        });\n  \
+          \  }\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 8a06ff72ddad4b13ac05dcdbf9688316
+        name: 'StoreOnce: NAS share [{#SSID}/{#SHARE}]: Health'
+        type: DEPENDENT
+        key: storeonce.nas.share.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние NAS-шары {#SHARE} service set''а {#SSID} (`summaryHealthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/services/nas`, свойство `summaryHealthLevel` элемента `<item>`.'
+        master_item:
+          key: storeonce.nas
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar services = xmlBlocks(value, 'service');\nfor (var i = 0; i < services.length;\
+            \ i++) {\n    if (xmlProp(services[i], 'ssid') !== '{#SSID}') { continue; }\n    var items = xmlBlocks(services[i], 'item');\n   \
+            \ for (var j = 0; j < items.length; j++) {\n        if (xmlProp(items[j], 'id') === '{#SHARE}') { return xmlProp(items[j], 'summaryHealthLevel');\
+            \ }\n    }\n}\nreturn '';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: b3f87409e7e24907a0f54a2a2b31c5bd
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.share.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: NAS share [{#SSID}/{#SHARE}]: Состояние не OK'
+          priority: AVERAGE
+          description: 'NAS-шара {#SHARE} service set''а {#SSID} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК
+            при восстановлении.
+
+
+            Значение события:
+
+            Доступ к NAS-шаре деградирован. Проверьте состояние service set''а, репликации и свободное место. Триггер зависит от критического
+            триггера шары.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'summaryHealthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: NAS share [{#SSID}/{#SHARE}]: Критическое состояние'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.share.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: 126acddee56b484da91ebbab3a606fba
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.nas.share.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: NAS share [{#SSID}/{#SHARE}]: Критическое состояние'
+          priority: HIGH
+          description: 'NAS-шара {#SHARE} service set''а {#SSID} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            NAS-шара недоступна или содержит критическую ошибку. Проверьте журнал StoreOnce и состояние service set''а.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'summaryHealthLevel: {ITEM.LASTVALUE1}'
+      trigger_prototypes: []
+    - uuid: d313025f32614f0dad425b1c58607758
+      name: 'StoreOnce: Catalyst stores'
+      type: DEPENDENT
+      key: storeonce.cat.lld
+      delay: '0'
+      description: 'Обнаружение Catalyst stores по XML `GET /cluster/servicesets/*all*/teaming/services/cat/stores` (элементы `<store>`).
+
+
+        Макросы: `{#STORE}` — идентификатор, `{#NAME}` — имя, `{#IDX}` — индекс для ключей и тегов.'
+      master_item:
+        key: storeonce.cat
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+          \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+          \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n  \
+          \  return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+          \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+          \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return isNaN(v)\
+          \ ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' || v === '1'\
+          \ || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar res = [];\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+          \ i++) {\n    var b = blocks[i];\n    var id = xmlProp(b, 'id');\n    if (id === '') { continue; }\n    var name = xmlProp(b, 'name');\n\
+          \    res.push({\n        '{#STORE}': id,\n        '{#NAME}': name === '' ? id : name,\n        '{#IDX}': id\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: b04c0ea7de104aafac31eb6251a02f67
+        name: 'StoreOnce: Catalyst store [{#NAME}]: Health'
+        type: DEPENDENT
+        key: storeonce.cat.health[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Состояние Catalyst store {#NAME} (`healthLevel`).
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — ok; 2 — information; 3 — warning; 4 — critical.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/teaming/services/cat/stores`, свойство `healthLevel`.'
+        master_item:
+          key: storeonce.cat
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'id') === '{#STORE}') { return String(xmlNum(blocks[i], 'healthLevel')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce health
+        trigger_prototypes:
+        - uuid: 89ddc8c8d13b4251a3c819aedce1bc0a
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cat.health[{#IDX}])>={$STORONCE.HEALTH.WARN}
+          name: 'StoreOnce: Catalyst store [{#NAME}]: Состояние не OK'
+          priority: AVERAGE
+          description: 'Catalyst store {#NAME} в состоянии warning (код {ITEM.LASTVALUE1}) или хуже. Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            Catalyst store деградирован. Проверьте состояние service set''а и журнал StoreOnce. Триггер зависит от критического триггера store.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+          dependencies:
+          - name: 'StoreOnce: Catalyst store [{#NAME}]: Критическое состояние'
+            expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cat.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+        - uuid: 6664586904e04dccab740a0bb73cd3cf
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cat.health[{#IDX}])>={$STORONCE.HEALTH.CRIT}
+          name: 'StoreOnce: Catalyst store [{#NAME}]: Критическое состояние'
+          priority: HIGH
+          description: 'Catalyst store {#NAME} в критическом состоянии (код {ITEM.LASTVALUE1}). Триггер переходит в ОК при восстановлении.
+
+
+            Значение события:
+
+            Catalyst store недоступен или содержит критическую ошибку. Резервные копии могут не записываться.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'healthLevel: {ITEM.LASTVALUE1}'
+      - uuid: f50027f049c74fdeac976fa72a0766c3
+        name: 'StoreOnce: Catalyst store [{#NAME}]: Online'
+        type: DEPENDENT
+        key: storeonce.cat.online[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Признак доступности Catalyst store {#NAME} (`isOnline`).
+
+
+          Значения метрики:
+
+          1 — online; 0 — offline.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/teaming/services/cat/stores`, свойство `isOnline`.'
+        master_item:
+          key: storeonce.cat
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'id') === '{#STORE}') { return xmlBool(blocks[i], 'isOnline'); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce online
+        trigger_prototypes:
+        - uuid: b28d9970bf394633abf187c7e352bb8c
+          expression: last(/DEV HP StoreOnce 4420 by HTTP/storeonce.cat.online[{#IDX}])=0
+          name: 'StoreOnce: Catalyst store [{#NAME}]: Offline'
+          priority: HIGH
+          description: 'Catalyst store {#NAME} находится в состоянии offline (`isOnline=0`). Триггер переходит в ОК, когда store снова online.
+
+
+            Значение события:
+
+            Catalyst store недоступен для клиентов. Проверьте service set, сеть и журнал StoreOnce.'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          manual_close: 'YES'
+          opdata: 'isOnline: {ITEM.LASTVALUE1}'
+      - uuid: e6be2ab1f6674063a55a5daf5b805d5b
+        name: 'StoreOnce: Catalyst store [{#NAME}]: Used space'
+        type: DEPENDENT
+        key: storeonce.cat.used[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Занятое место Catalyst store {#NAME} (`diskBytes`).
+
+
+          Значения метрики:
+
+          Байты.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/teaming/services/cat/stores`, свойство `diskBytes`.'
+        master_item:
+          key: storeonce.cat
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'id') === '{#STORE}') { return String(xmlNum(blocks[i], 'diskBytes')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+        units: B
+      - uuid: 5445225c0cce4534a35b36a819ec19fb
+        name: 'StoreOnce: Catalyst store [{#NAME}]: Deduplication ratio'
+        type: DEPENDENT
+        key: storeonce.cat.dedup[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: FLOAT
+        description: 'Коэффициент дедупликации Catalyst store {#NAME} (`dedupeRatio`).
+
+
+          Значения метрики:
+
+          Отношение исходного объёма к занятому; 1 — дедупликация отсутствует.
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/teaming/services/cat/stores`, свойство `dedupeRatio`.'
+        master_item:
+          key: storeonce.cat
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'id') === '{#STORE}') { return String(xmlNum(blocks[i], 'dedupeRatio')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+      - uuid: 08c494cf2db444a9ae7e73bb4940f967
+        name: 'StoreOnce: Catalyst store [{#NAME}]: Items'
+        type: DEPENDENT
+        key: storeonce.cat.items[{#IDX}]
+        delay: '0'
+        history: 31d
+        value_type: UNSIGNED
+        description: 'Количество элементов Catalyst store {#NAME} (`numItems`).
+
+
+          Получение метрики:
+
+          REST API 3.x `GET /cluster/servicesets/*all*/teaming/services/cat/stores`, свойство `numItems`.'
+        master_item:
+          key: storeonce.cat
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "\nfunction xmlDecode(s) {\n    return String(s)\n        .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n        .replace(/&lt;/g,\
+            \ '<').replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g, '&');\n}\nfunction\
+            \ xmlProp(s, tag) {\n    var m = String(s).match(new RegExp('<' + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>'));\n\
+            \    return m ? xmlDecode(m[1]).replace(/^\\s+|\\s+$/g, '') : '';\n}\nfunction xmlBlocks(s, tag) {\n    var out = [], re = new RegExp('<'\
+            \ + tag + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/' + tag + '>', 'g'), m;\n    while ((m = re.exec(String(s))) !== null) { out.push(m[1]);\
+            \ }\n    return out;\n}\nfunction xmlNum(s, tag) {\n    var v = parseFloat(String(xmlProp(s, tag)).replace(',', '.'));\n    return\
+            \ isNaN(v) ? 0 : v;\n}\nfunction xmlBool(s, tag) {\n    var v = String(xmlProp(s, tag)).toLowerCase();\n    return (v === 'true' ||\
+            \ v === '1' || v === 'yes' || v === 'on') ? '1' : '0';\n}\n\nvar blocks = xmlBlocks(value, 'store');\nfor (var i = 0; i < blocks.length;\
+            \ i++) {\n    if (xmlProp(blocks[i], 'id') === '{#STORE}') { return String(xmlNum(blocks[i], 'numItems')); }\n}\nreturn '0';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#IDX}'
+        trends: 1095d
+      trigger_prototypes: []
+    dashboards:
+    - uuid: 19887e90551c48dda584d054b29ab914
+      name: StoreOnce 4420 API
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: SO4420API_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Кластер
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Имя, модель, серийный номер, состояние и дедупликация
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.name
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.model
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.serial
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.health
+          - type: ITEM
+            name: itemid.4
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.dedup
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+          - type: INTEGER
+            name: show.4
+            value: '1'
+        - type: item
+          name: Ёмкость
+          x: '0'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Общая ёмкость, свободно, занято и процент занятости
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.capacity
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.free
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.used
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 4420 by HTTP
+              key: storeonce.cluster.used.pct
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce 4420 by HTTP
+    - tag: version
+      value: '20261208'
+    macros:
+    - macro: '{$STORONCE.API.HOST}'
+      description: Management-VIP/адрес веб-консоли StoreOnce; не адрес iLO. Задаётся на хосте. (строка, IPv4/имя)
+    - macro: '{$STORONCE.API.INTERVAL}'
+      value: 5m
+      description: Интервал опроса кластера и service set'ов. (время, 5m)
+    - macro: '{$STORONCE.API.INVENTORY.INTERVAL}'
+      value: 15m
+      description: Интервал опроса NAS и Catalyst stores. (время, 15m)
+    - macro: '{$STORONCE.API.NODATA.TIME}'
+      value: 15m
+      description: Время без данных для события недоступности REST API. (время, 15m)
+    - macro: '{$STORONCE.API.PASSWORD}'
+      type: SECRET_TEXT
+      description: Пароль REST API StoreOnce. Секретный макрос; значение задаётся на хосте. (секретная строка)
+    - macro: '{$STORONCE.API.PATH}'
+      value: /storeonceservices
+      description: Базовый путь REST API 3.x. (строка, /storeonceservices)
+    - macro: '{$STORONCE.API.PORT}'
+      value: '443'
+      description: Порт HTTPS REST API StoreOnce. (число, 443)
+    - macro: '{$STORONCE.API.SCHEME}'
+      value: https
+      description: Схема HTTP API StoreOnce. (строка, https)
+    - macro: '{$STORONCE.API.TIMEOUT}'
+      value: 30s
+      description: Таймаут HTTP-запроса REST API. (время, 30s)
+    - macro: '{$STORONCE.API.USER}'
+      description: Имя учётной записи REST API StoreOnce. (строка, Admin)
+    - macro: '{$STORONCE.CAPACITY.CRIT}'
+      value: '90'
+      description: Критический порог занятости ёмкости, %. (число, 90)
+    - macro: '{$STORONCE.CAPACITY.WARN}'
+      value: '80'
+      description: Порог предупреждения о занятости ёмкости, %. (число, 80)
+    - macro: '{$STORONCE.HEALTH.CRIT}'
+      value: '4'
+      description: Код healthLevel для критического состояния (critical). (число, 4)
+    - macro: '{$STORONCE.HEALTH.WARN}'
+      value: '3'
+      description: Код healthLevel для предупреждения (warning). (число, 3)
+    - macro: '{$STORONCE.POLL.ERR}'
+      value: '0'
+      description: Код результата проверки ответа, при котором формируется событие ошибки. (число, 0)
+    valuemaps:
+    - uuid: d800fbe1eec24808afa907aed37e1d51
+      name: StoreOnce health
+      mappings:
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: ok
+      - value: '2'
+        newvalue: information
+      - value: '3'
+        newvalue: warning
+      - value: '4'
+        newvalue: critical
+    - uuid: d8028f2479a748f7a198a658b5f32919
+      name: StoreOnce online
+      mappings:
+      - value: '0'
+        newvalue: offline
+      - value: '1'
+        newvalue: online
+  triggers: []

@@ -1,0 +1,25 @@
+-- Database information.  :1 is {#DBNAME} from LLD.
+SELECT
+    NAME AS "name",
+    CASE OPEN_MODE
+        WHEN 'MOUNTED' THEN 1
+        WHEN 'READ ONLY' THEN 2
+        WHEN 'READ WRITE' THEN 3
+        WHEN 'READ ONLY WITH APPLY' THEN 4
+        WHEN 'MIGRATE' THEN 5
+        ELSE 0
+    END AS "open_mode",
+    CASE DATABASE_ROLE
+        WHEN 'SNAPSHOT STANDBY' THEN 1
+        WHEN 'LOGICAL STANDBY' THEN 2
+        WHEN 'PHYSICAL STANDBY' THEN 3
+        WHEN 'PRIMARY' THEN 4
+        WHEN 'FAR SYNC' THEN 5
+        ELSE 0
+    END AS "role",
+    CASE FORCE_LOGGING WHEN 'YES' THEN 1 ELSE 0 END AS "force_logging",
+    CASE LOG_MODE WHEN 'ARCHIVELOG' THEN 1 WHEN 'MANUAL' THEN 2 ELSE 0 END AS "log_mode"
+FROM
+    V$DATABASE
+WHERE
+    NAME = :1

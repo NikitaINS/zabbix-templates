@@ -1,0 +1,2257 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 4396141621a24a6b86bdbae96e9f60e1
+    name: Templates/Community/3540
+  templates:
+  - uuid: 5f2d663d66a5442eafa357a4745d063f
+    template: DEV HP StoreOnce 3540 by HTTP
+    name: DEV HP StoreOnce 3540 by HTTP
+    description: 'Назначение шаблона:
+
+      Мониторинг прикладного уровня СХД HPE StoreOnce 3540 через REST API и SDK 3.1 StoreOnce (HTTPS 443, пространство /storeonceservices, ответы
+      XML). Собирает свойства и статус кластера: имя appliance, серийный номер, версию ПО, модель, ёмкость/свободное/занятое место и объём пользовательских
+      данных, коэффициент дедупликации, health/repHealth кластера, uptime, версию REST API; через низкоуровневое обнаружение собирает показатели
+      service set''ов (ёмкость, свободное место, дедупликация, health, repHealth, overallHealth, housekeepingHealth) и состояние сервисов VTL/NAS/CAT/REP.
+      Через LLD от SCRIPT-мастера дополнительно собирает документированные объекты сервисов (VTL-библиотеки, NAS-шары, Catalyst-хранилища) и parametrics
+      (throughput, storage, streams, replication, housekeeping); отсутствующие сервисы/endpoint''ы не создают элементов данных. Формирует события
+      о недоступности REST API, критическом/предупреждающем состоянии кластера и репликации, нехватке свободного места и проблемах housekeeping.
+
+
+      Требования шаблона:
+
+      HPE StoreOnce 3540 с ПО 3.15.x и новее, включённый REST API и SDK 3.1 (HTTPS, порт 443). На хосте Zabbix задать макросы {$STOREONCE.REST.HOST},
+      {$STOREONCE.REST.USERNAME}, {$STOREONCE.REST.PASSWORD}; для чтения достаточно роли user (GET), но учётная запись должна иметь доступ к REST
+      API. Сертификат устройства по умолчанию самоподписанный — при включённой проверке TLS у HTTP-элементов добавьте доверие к сертификату/CA.
+      API 3.1 не содержит ресурсов alerts/events (кроме истории событий репликации) и hardware/disk/RAID — для них используйте шаблоны по SNMP,
+      IPMI и/или CLI StoreOnce.'
+    groups:
+    - name: Templates/Community/3540
+    items:
+    - uuid: 30aca03a020d4e42a0e70b453e6a5860
+      name: 'StoreOnce: REST: Get API version (master)'
+      type: HTTP_AGENT
+      key: storeonce.rest.version.get
+      delay: '{$STOREONCE.REST.INVENTORY.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      trends: '0'
+      authtype: BASIC
+      username: '{$STOREONCE.REST.USERNAME}'
+      password: '{$STOREONCE.REST.PASSWORD}'
+      headers:
+      - name: Accept
+        value: text/xml
+      timeout: '{$STOREONCE.REST.TIMEOUT}'
+      url: '{$STOREONCE.REST.SCHEME}://{$STOREONCE.REST.HOST}:{$STOREONCE.REST.PORT}/storeonceservices/version?media=xml'
+      description: 'Технический HTTP-мастер-элемент: запрашивает версию REST API StoreOnce по HTTPS (GET /storeonceservices/version?media=xml,
+        ответ XML). Используется зависимым элементом версии API; сам значений метрик СХД не хранит.
+
+
+        Что показывает и зачем нужен:
+
+        Подтверждает доступность REST API и возвращаемый XML для диагностики интеграции Zabbix со StoreOnce.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не является самостоятельной метрикой перечня; технический источник данных для элемента storeonce.rest.api.version.
+
+
+        Получение метрики:
+
+        HTTP GET /storeonceservices/version?media=xml с Basic-аутентификацией и заголовком Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: cff69920c96e48f1a65bd5ed79835242
+      name: 'StoreOnce: REST API: Version'
+      type: DEPENDENT
+      key: storeonce.rest.api.version
+      delay: '0'
+      value_type: TEXT
+      description: 'Версия REST API и SDK StoreOnce, которую возвращает устройство (поле versionString ответа /version). В эталонном ответе 3540
+        — 1.1; ПО 3.15.1-1636.1 поддерживает REST API/SDK 3.1.
+
+
+        Что показывает и зачем нужна:
+
+        Администратору/оператору — проверка совместимости REST API после обновления ПО или при подключении нового устройства; несовпадение версии
+        помогает объяснить ошибки разбора XML.
+
+
+        Значения метрики:
+
+        Строка версии REST API/SDK (majorVersion.minorVersion).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит в перечень обязательных метрик СХД: это служебная инвентарная метрика версии API, она не характеризует состояние, ёмкость или
+        производительность СХД. Нужна только для диагностики интеграции мониторинга.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <versionString> XML-ответа мастер-элемента storeonce.rest.version.get.'
+      master_item:
+        key: storeonce.rest.version.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nvar m = xml.match(/<versionString(?:\\s[^>]*)?>([\\s\\S]*?)<\\/versionString>/);\nif (!m) { throw 'StoreOnce REST: versionString\
+          \ not found'; }\nreturn text(m[1]);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      history: 7d
+      trends: '0'
+    - uuid: 0a337cd8e5c04469a2c53d68104c671d
+      name: 'StoreOnce: REST: Get cluster (master)'
+      type: HTTP_AGENT
+      key: storeonce.rest.cluster.get
+      delay: '{$STOREONCE.REST.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      trends: '0'
+      authtype: BASIC
+      username: '{$STOREONCE.REST.USERNAME}'
+      password: '{$STOREONCE.REST.PASSWORD}'
+      headers:
+      - name: Accept
+        value: text/xml
+      timeout: '{$STOREONCE.REST.TIMEOUT}'
+      url: '{$STOREONCE.REST.SCHEME}://{$STOREONCE.REST.HOST}:{$STOREONCE.REST.PORT}/storeonceservices/cluster?media=xml'
+      description: 'Технический HTTP-мастер-элемент: получает свойства и статус кластера StoreOnce (GET /storeonceservices/cluster?media=xml):
+        ёмкость, свободное/занятое место, дедупликацию, health/repHealth, uptime, версии ПО и список service set''ов. Зависимые элементы извлекают
+        из XML отдельные метрики.
+
+
+        Что показывает и зачем нужен:
+
+        Единая точка опроса кластера; при недоступности/ошибке этого мастера зависимые метрики не обновляются, а триггер «StoreOnce: Нет данных
+        от REST API» фиксирует потерю контроля.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не является самостоятельной метрикой перечня; технический источник для зависимых метрик кластера.
+
+
+        Получение метрики:
+
+        HTTP GET /storeonceservices/cluster?media=xml с Basic-аутентификацией и заголовком Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: 8f0186dac4ac485da4409443c99c0f69
+      name: 'StoreOnce: Cluster: Health level'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.healthLevel
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Общий уровень здоровья кластера StoreOnce (свёртка состояний всех service set''ов), поле healthLevel ответа /cluster. Показывает,
+        здорова ли СХД в целом.
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        1 — норма; 2 — информация; 3 — предупреждение (деградация, требуется проверка); 4 — critical (серьёзная неисправность СХД, требуется немедленное
+        вмешательство). Триггеры на значения 3 и 4 дают событие в Zabbix.
+
+
+        Значения метрики:
+
+        0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает пункт «текущее состояние СХД (режим функционирования, наличие ошибок и предупреждений)» и частично «критические события объекта
+        мониторинга» (агрегированный статус). Не заменяет журнал событий: общего ресурса alerts/events в REST API 3.1 нет (есть события репликации
+        и SNMP-трапы SEMI-MIB).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <healthLevel> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'healthLevel');"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      valuemap:
+        name: StoreOnce REST health level
+      triggers:
+      - uuid: 0903bff70f1148f8ad7a4541d9590e54
+        expression: nodata(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.healthLevel,{$STOREONCE.REST.NODATA.TIME})=1
+        name: 'StoreOnce: Нет данных от REST API'
+        priority: DISASTER
+        description: 'Более {$STOREONCE.REST.NODATA.TIME} не поступало данных от REST API StoreOnce (элемент healthLevel кластера). Триггер переходит
+          в состояние Ок при возобновлении получения данных.
+
+
+          Значение события:
+
+          Zabbix не может получить ответ REST API: недоступен management-IP, HTTPS-порт 443, неверны учётные данные, истекли права или API возвращает
+          ошибку. В этот период не контролируются состояние, ёмкость и репликация кластера StoreOnce.'
+        manual_close: 'YES'
+        opdata: 'Уровень здоровья: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: avail
+        - tag: SOK
+          value: HW
+      - uuid: a8ea8cc6f7d54083a5dc8ee53afc2e0e
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.healthLevel)={$STOREONCE.REST.HEALTH.CRIT}
+        name: 'StoreOnce: Критическое состояние кластера'
+        priority: DISASTER
+        description: 'Уровень здоровья кластера равен {$STOREONCE.REST.HEALTH.CRIT} (critical): {ITEM.LASTVALUE1}. Триггер переходит в состояние
+          Ок, когда healthLevel перестаёт быть critical.
+
+
+          Значение события:
+
+          REST API сообщает о критическом состоянии кластера StoreOnce: деградация или отказ сервисов, репликации или service set''а. Возможна
+          потеря доступности данных и сбой резервного копирования. Проверьте сервисы VTL/NAS/CAT/REP, журнал событий и состояние оборудования.'
+        manual_close: 'YES'
+        opdata: 'Уровень здоровья: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+      - uuid: efef650b63d64027a96c7d7a6bb6bad1
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.healthLevel)={$STOREONCE.REST.HEALTH.WARN}
+        name: 'StoreOnce: Предупреждение о состоянии кластера'
+        priority: WARNING
+        description: 'Уровень здоровья кластера равен {$STOREONCE.REST.HEALTH.WARN} (warning): {ITEM.LASTVALUE1}. Триггер переходит в состояние
+          Ок, когда healthLevel перестаёт быть warning.
+
+
+          Значение события:
+
+          REST API сообщает о предупреждении в работе кластера StoreOnce (деградация компонента или сервиса). Требуется проверить состояние сервисов
+          и журнал событий до перехода в критическое состояние.'
+        manual_close: 'YES'
+        opdata: 'Уровень здоровья: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        dependencies:
+        - name: 'StoreOnce: Критическое состояние кластера'
+          expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.healthLevel)={$STOREONCE.REST.HEALTH.CRIT}
+    - uuid: 8d1faccc100d4fbaac9b61519dbe0208
+      name: 'StoreOnce: Cluster: Replication health level'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.repHealthLevel
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Уровень здоровья репликации кластера StoreOnce (field repHealthLevel ответа /cluster). Показывает, работают ли операции репликации/зеркалирования
+        данных между площадками или узлами.
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        1 — репликация в норме; 3 — предупреждение (задержка/деградация); 4 — critical (репликация нарушена, риск потери резервных копий на удалённой
+        площадке). Триггеры на 3/4 оповещают о проблеме.
+
+
+        Значения метрики:
+
+        0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «состояние операций по репликации и зеркалированию данных» в части статуса/health репликации. Не покрывает тип репликации, отставание
+        (out-of-sync) и ошибки отдельных заданий — для этого в REST API 3.1 есть отдельные события и пороги репликации, не входящие в этот элемент.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <repHealthLevel> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'repHealthLevel');"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      valuemap:
+        name: StoreOnce REST health level
+      triggers:
+      - uuid: fa33d8f88e254a72a77c129516cf31e1
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.repHealthLevel)={$STOREONCE.REST.HEALTH.CRIT}
+        name: 'StoreOnce: Критическое состояние репликации'
+        priority: DISASTER
+        description: 'Уровень здоровья репликации кластера равен {$STOREONCE.REST.HEALTH.CRIT} (critical): {ITEM.LASTVALUE1}. Триггер переходит
+          в состояние Ок, когда repHealthLevel перестаёт быть critical.
+
+
+          Значение события:
+
+          REST API сообщает о критическом состоянии репликации StoreOnce: нарушена передача данных между площадками или узлами, задания репликации
+          не выполняются. Проверьте службу REP, цели/источники репликации и журнал событий репликации.'
+        manual_close: 'YES'
+        opdata: 'Уровень репликации: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+      - uuid: 9d480b54897e442da2c109fb037752a6
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.repHealthLevel)={$STOREONCE.REST.HEALTH.WARN}
+        name: 'StoreOnce: Предупреждение о состоянии репликации'
+        priority: WARNING
+        description: 'Уровень здоровья репликации кластера равен {$STOREONCE.REST.HEALTH.WARN} (warning): {ITEM.LASTVALUE1}. Триггер переходит
+          в состояние Ок, когда repHealthLevel перестаёт быть warning.
+
+
+          Значение события:
+
+          REST API сообщает о предупреждении в репликации StoreOnce (задержка, деградация или частичная ошибка заданий). Требуется проверить задания
+          и цели репликации до перехода в критическое состояние.'
+        manual_close: 'YES'
+        opdata: 'Уровень репликации: {ITEM.LASTVALUE1}'
+        tags:
+        - tag: scope
+          value: error
+        - tag: SOK
+          value: HW
+        dependencies:
+        - name: 'StoreOnce: Критическое состояние репликации'
+          expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.repHealthLevel)={$STOREONCE.REST.HEALTH.CRIT}
+    - uuid: 040ff01b088a44bda4607280e90d0eea
+      name: 'StoreOnce: Cluster: Capacity'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.capacity
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Полная ёмкость кластера StoreOnce в байтах (поле capacityBytes ответа /cluster; в эталонном ответе 3540 — 14 671 398 567 936
+        Б, около 14,67 ТБ).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Базовая ёмкость СХД; используется для расчёта свободного места в процентах и анализа трендов заполнения. Сама по себе не меняется без
+        переконфигурации оборудования.
+
+
+        Значения метрики:
+
+        Целое число байт (B).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «утилизацию дисковых ресурсов СХД: общий объём». Не покрывает thin-provisioning и разбивку по пулам/дискам: в REST API 3.1 нет
+        отдельного ресурса pools/disks с выделением thin-provisioning (детализация — CLI/веб-интерфейс).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <capacityBytes> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'capacityBytes');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: c6b55d990c4e49eca5fbb2c8e7cf95ba
+      name: 'StoreOnce: Cluster: Free space'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.free
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Свободное место кластера StoreOnce в байтах (поле freeBytes ответа /cluster; в эталонном ответе 3540 — 4 584 385 515 520 Б,
+        около 4,58 ТБ).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Остаток места для новых резервных копий и репликации. Используется для расчёта free.percent и анализа трендов; снижение требует проверить
+        рост данных и housekeeping.
+
+
+        Значения метрики:
+
+        Целое число байт (B); норма — достаточный запас для резервного копирования.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «утилизацию дисковых ресурсов СХД: свободный объём». Не покрывает thin-provisioning и свободное место по отдельным пулам — эти
+        данные не выделены в REST API 3.1 (нужен CLI/веб-интерфейс).
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <freeBytes> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'freeBytes');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: 724a7aa5398b4c6dab349a9f788c66d2
+      name: 'StoreOnce: Cluster: User data stored'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.user
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Объём пользовательских данных (логический объём до дедупликации) в кластере StoreOnce, поле userBytes ответа /cluster (в эталонном
+        ответе 3540 — 57 394 449 378 812 Б). Может превышать физическую ёмкость за счёт дедупликации.
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Отличает рост объёма резервных копий от физического заполнения дисков; помогает оценить эффективность дедупликации.
+
+
+        Значения метрики:
+
+        Целое число байт (B) пользовательских данных.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «занятый/пользовательский объём данных СХД» (логический объём). Не покрывает thin-provisioning и разбивку по пулам — этих полей
+        в REST API 3.1 нет.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <userBytes> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'userBytes');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: b5004dd9b2344468a0dbab5f8e747c20
+      name: 'StoreOnce: Cluster: Used disk space'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.used
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Занятое физическое место кластера StoreOnce после дедупликации, поле diskBytes ответа /cluster (в эталонном ответе 3540 —
+        9 172 287 867 326 Б).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Фактическое потребление дискового пространства СХД; показывает, сколько места реально занято на дисках, и помогает планировать ёмкость.
+
+
+        Значения метрики:
+
+        Целое число байт (B) занятого дискового пространства.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «утилизацию дисковых ресурсов СХД: занятый объём (post-deduplication)». Не покрывает thin-provisioning и разбивку по пулам/дискам/RAID
+        — нет в REST API 3.1.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <diskBytes> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'diskBytes');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: B
+    - uuid: 09260d36e51f4b68a3428e173ca223c1
+      name: 'StoreOnce: Cluster: Deduplication ratio'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.dedupe.ratio
+      delay: '0'
+      value_type: FLOAT
+      description: 'Коэффициент дедупликации данных в кластере StoreOnce, поле dedupeRatio ответа /cluster (в эталонном ответе 3540 — 6.257).
+        Отношение логического объёма пользовательских данных к занятому физическому месту.
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Эффективность дедупликации резервных копий. Резкое снижение может указывать на изменение состава данных, проблемы housekeeping или рост
+        уникальных данных; рост — нормальное явление при повторяющихся бэкапах.
+
+
+        Значения метрики:
+
+        Положительное число (коэффициент, не %).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «использование и состояние регламентов процедур (дедупликация)» в части коэффициента. Сжатие отдельно в REST API 3.1 не выделено;
+        состояние/очереди housekeeping — housekeepingHealthLevel и parametrics housekeeping.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <dedupeRatio> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'dedupeRatio');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+    - uuid: c629b0ccba4442eba33e14d6465b172a
+      name: 'StoreOnce: Cluster: Free space (%)'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.free.percent
+      delay: '0'
+      value_type: FLOAT
+      description: 'Доля свободного места кластера StoreOnce, %, рассчитанная по полям freeBytes и capacityBytes ответа /cluster (в эталонном
+        ответе 3540 — около 31,25 %).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Наглядный остаток ёмкости СХД для оперативного контроля. Норма — не ниже {$STOREONCE.REST.FREE.PCT.WARN} %; при снижении ниже предупреждения/критического
+        порога срабатывают триггеры, чтобы успеть освободить место до сбоя резервного копирования.
+
+
+        Значения метрики:
+
+        0–100 %. Норма — не ниже {$STOREONCE.REST.FREE.PCT.WARN} %; предупреждение — ниже {$STOREONCE.REST.FREE.PCT.WARN} %; критично — ниже {$STOREONCE.REST.FREE.PCT.CRIT}
+        %.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Покрывает «утилизацию дисковых ресурсов СХД: свободный объём» и даёт пороговый контроль. Не покрывает thin-provisioning (over-provisioning):
+        REST API 3.1 не отдаёт подписной/тонкий объём, оценка только по фактическим freeBytes/capacityBytes.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: расчёт freeBytes / capacityBytes * 100 по XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nvar p = clusterProps();\nvar cap = parseFloat(tag(p, 'capacityBytes'));\nvar free\
+          \ = parseFloat(tag(p, 'freeBytes'));\nif (!isFinite(cap) || cap <= 0) { throw 'StoreOnce REST: invalid capacityBytes'; }\nif (!isFinite(free)\
+          \ || free < 0) { throw 'StoreOnce REST: invalid freeBytes'; }\nreturn String(free / cap * 100);"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: storage
+      trends: 1095d
+      units: '%'
+      triggers:
+      - uuid: 42a5eabc62cb415aa3087115bd1aec0a
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.free.percent)<{$STOREONCE.REST.FREE.PCT.CRIT}
+        name: 'StoreOnce: Критически мало свободного места на кластере (менее {$STOREONCE.REST.FREE.PCT.CRIT}%)'
+        priority: HIGH
+        description: 'Свободное место кластера StoreOnce меньше {$STOREONCE.REST.FREE.PCT.CRIT} % (текущее значение: {ITEM.LASTVALUE1} %). Триггер
+          переходит в состояние Ок, когда свободного места становится не меньше {$STOREONCE.REST.FREE.PCT.CRIT} %.
+
+
+          Значение события:
+
+          Критически мало свободного места в СХД StoreOnce: новые резервные копии и задания репликации могут завершиться ошибкой, возможна потеря
+          данных. Проверьте заполнение пулов, задания housekeeping и освободите/расширьте ёмкость.'
+        manual_close: 'YES'
+        opdata: 'Свободно: {ITEM.LASTVALUE1} %, порог: {$STOREONCE.REST.FREE.PCT.CRIT} %'
+        tags:
+        - tag: scope
+          value: capacity
+        - tag: SOK
+          value: HW
+      - uuid: b754e0e70d4a41c6a73a91e7198f20a8
+        expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.free.percent)<{$STOREONCE.REST.FREE.PCT.WARN}
+        name: 'StoreOnce: Заканчивается свободное место на кластере (менее {$STOREONCE.REST.FREE.PCT.WARN}%)'
+        priority: WARNING
+        description: 'Свободное место кластера StoreOnce меньше {$STOREONCE.REST.FREE.PCT.WARN} % (текущее значение: {ITEM.LASTVALUE1} %). Триггер
+          переходит в состояние Ок, когда свободного места становится не меньше {$STOREONCE.REST.FREE.PCT.WARN} %.
+
+
+          Значение события:
+
+          Свободное место в СХД StoreOnce приближается к критическому остатку. Требуется проверить рост резервных копий, задания housekeeping
+          и планы расширения ёмкости.'
+        manual_close: 'YES'
+        opdata: 'Свободно: {ITEM.LASTVALUE1} %, порог: {$STOREONCE.REST.FREE.PCT.WARN} %'
+        tags:
+        - tag: scope
+          value: capacity
+        - tag: SOK
+          value: HW
+        dependencies:
+        - name: 'StoreOnce: Критически мало свободного места на кластере (менее {$STOREONCE.REST.FREE.PCT.CRIT}%)'
+          expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.cluster.free.percent)<{$STOREONCE.REST.FREE.PCT.CRIT}
+    - uuid: 34d4ce7fdd2148f6af7eabd01fa0a801
+      name: 'StoreOnce: Cluster: Uptime'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.uptime
+      delay: '0'
+      value_type: UNSIGNED
+      description: 'Время непрерывной работы appliance/кластера StoreOnce, поле uptimeSeconds ответа /cluster (в эталонном ответе 3540 — 8 630
+        300 с).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Диагностика перезагрузок и стабильности СХД; резкое уменьшение uptime сигнализирует о перезапуске appliance. Доступность контролируется
+        отдельным триггером nodata.
+
+
+        Значения метрики:
+
+        Целое число секунд (отображается в удобном формате uptime).
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит напрямую в перечень обязательных метрик СХД; вспомогательная метрика для диагностики перезагрузок и анализа доступности.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <uptimeSeconds> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'uptimeSeconds');"
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: system
+      trends: 1095d
+      units: uptime
+    - uuid: 5d51ce11f7a74dcea04e8c63ca7f373c
+      name: 'StoreOnce: Cluster: Software version'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.software.version
+      delay: '0'
+      value_type: TEXT
+      description: 'Версия ПО StoreOnce на appliance, поле softwareVersion ответа /cluster (в эталонном ответе 3540 — 3.15.1-1636.1).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Инвентаризация и контроль версии ПО СХД; помогает проверить совместимость с REST API 3.1 и спланировать обновления.
+
+
+        Значения метрики:
+
+        Строка версии ПО StoreOnce.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит в перечень обязательных метрик СХД; инвентарная/конфигурационная метрика, не измеряет состояние или производительность.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <softwareVersion> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'softwareVersion');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      history: 7d
+      trends: '0'
+    - uuid: 8f0534897bdb4a47ab750511995a8044
+      name: 'StoreOnce: Cluster: Serial number'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.serial
+      delay: '0'
+      value_type: TEXT
+      description: 'Серийный номер appliance StoreOnce, поле serialNumber ответа /cluster (в эталонном ответе 3540 — CZ3643R701).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Идентификация конкретного экземпляра СХД в Zabbix и сверка с учётной системой/сервисными обращениями.
+
+
+        Значения метрики:
+
+        Строка серийного номера.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит в перечень обязательных метрик СХД; инвентарная метрика для идентификации оборудования.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <serialNumber> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'serialNumber');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      history: 7d
+      trends: '0'
+    - uuid: 26d1407d17704e65a145a151f5ed3151
+      name: 'StoreOnce: Cluster: Appliance name'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.appliance.name
+      delay: '0'
+      value_type: TEXT
+      description: 'Имя appliance StoreOnce, поле applianceName ответа /cluster (в эталонном ответе 3540 — HPCZ3643R701).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Идентификация экземпляра СХД в интерфейсе Zabbix и при разборе инцидентов.
+
+
+        Значения метрики:
+
+        Строка имени appliance.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит в перечень обязательных метрик СХД; инвентарная конфигурационная метрика.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <applianceName> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'applianceName');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      history: 7d
+      trends: '0'
+    - uuid: 539cf6612a6a4ae5acc1088bd21f1692
+      name: 'StoreOnce: Cluster: Management address'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.network.name
+      delay: '0'
+      value_type: TEXT
+      description: 'Сетевой адрес управления (networkName), поле networkName ответа /cluster (в эталонном ответе 3540 — 192.0.2.10).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Контроль правильности адреса management-интерфейса, по которому Zabbix опрашивает REST API; помогает при диагностике подключения и смене
+        IP.
+
+
+        Значения метрики:
+
+        IP-адрес или DNS-имя интерфейса управления.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит напрямую в перечень обязательных метрик; конфигурационная метрика. Состояние интерфейсов подключения частично покрывается resourceMonitoring/network
+        (загрузка каналов); топология подключения хостов и ошибки SAN в REST API 3.1 не представлены.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <networkName> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'networkName');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: network
+      history: 7d
+      trends: '0'
+    - uuid: bf5c2d38ccb84f6da16aa43cf25a0079
+      name: 'StoreOnce: Cluster: Product class'
+      type: DEPENDENT
+      key: storeonce.rest.cluster.product.class
+      delay: '0'
+      value_type: TEXT
+      description: 'Класс/модель продукта StoreOnce, поле productClass ответа /cluster (в эталонном ответе 3540 — HPE StoreOnce 3540 System).
+
+
+        Что показывает и зачем нужен администратору/оператору:
+
+        Инвентаризация модели СХД; помогает убедиться, что мониторится ожидаемое устройство (3540), и корректно интерпретировать пороги/возможности.
+
+
+        Значения метрики:
+
+        Строка наименования продукта.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не входит в перечень обязательных метрик СХД; инвентарная метрика идентификации модели.
+
+
+        Получение метрики:
+
+        Зависимый элемент данных: тег <productClass> блока <properties> кластера в XML мастер-элемента storeonce.rest.cluster.get.'
+      master_item:
+        key: storeonce.rest.cluster.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction clusterProps()\
+          \ {\n    var c = xml.match(/<cluster(?:\\s[^>]*)?>([\\s\\S]*?)<\\/cluster>/);\n    if (!c) { throw 'StoreOnce REST: cluster block not\
+          \ found'; }\n    var p = c[1].match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: cluster\
+          \ properties not found'; }\n    return p[1];\n}\n\nreturn tag(clusterProps(), 'productClass');"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: conf
+      history: 7d
+      trends: '0'
+    - uuid: 71a9bdf7e6054648aacf681eb7e074de
+      name: 'StoreOnce: REST: Get service sets (master)'
+      type: HTTP_AGENT
+      key: storeonce.rest.servicesets.get
+      delay: '{$STOREONCE.REST.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      trends: '0'
+      authtype: BASIC
+      username: '{$STOREONCE.REST.USERNAME}'
+      password: '{$STOREONCE.REST.PASSWORD}'
+      headers:
+      - name: Accept
+        value: text/xml
+      timeout: '{$STOREONCE.REST.TIMEOUT}'
+      url: '{$STOREONCE.REST.SCHEME}://{$STOREONCE.REST.HOST}:{$STOREONCE.REST.PORT}/storeonceservices/cluster/servicesets?media=xml'
+      description: 'Технический HTTP-мастер-элемент: получает список service set''ов StoreOnce (GET /storeonceservices/cluster/servicesets?media=xml)
+        со свойствами (ssid, имя, ёмкость, занято/свободно, dedupeRatio, health/repHealth/overallHealth/housekeepingHealth), IP-адресами и списком
+        сервисов VTL/NAS/CAT/REP/RMC. Зависимые LLD-правила создают элементы только для фактически присутствующих service set''ов/сервисов.
+
+
+        Что показывает и зачем нужен:
+
+        Источник данных прикладного уровня для service set''ов и сервисов; при недоступности мастера зависимые элементы перестают обновляться.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Не является самостоятельной метрикой перечня; технический источник для LLD service set''ов и сервисов.
+
+
+        Получение метрики:
+
+        HTTP GET /storeonceservices/cluster/servicesets?media=xml с Basic-аутентификацией и заголовком Accept: text/xml.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    - uuid: df2a3f02c64444c4a65c3528aa133e74
+      name: 'StoreOnce: REST: Get services, parametrics and resources (master)'
+      type: SCRIPT
+      key: storeonce.rest.optional.get
+      delay: '{$STOREONCE.REST.OPTIONAL.INTERVAL}'
+      history: '0'
+      value_type: TEXT
+      trends: '0'
+      timeout: '{$STOREONCE.REST.OPTIONAL.TIMEOUT}'
+      params: "var params = JSON.parse(value);\nvar base = String(params.base_url || '');\nif (base !== '' && !/\\/$/.test(base)) { base += '/';\
+        \ }\nvar errors = [];\nvar out = {metrics: {}, objects: [], services: {}, errors: errors};\n\nfunction iso(d) {\n    function p(n) { return\
+        \ n < 10 ? '0' + n : String(n); }\n    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +\n        'T'\
+        \ + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) + 'Z';\n}\nvar now = new Date();\nvar nowIso = iso(now);\n\
+        var start15 = iso(new Date(now.getTime() - 15 * 60 * 1000));\nvar start1h = iso(new Date(now.getTime() - 3600 * 1000));\nvar start24h\
+        \ = iso(new Date(now.getTime() - 24 * 3600 * 1000));\n\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n\
+        \        .replace(/&lt;/g, '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\"\
+        )\n        .replace(/&amp;/g, '&');\n}\nfunction sanitize(v) {\n    var s = String(v).replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^_+|_+$/g,\
+        \ '');\n    return s === '' ? 'x' : s;\n}\nfunction fetch(path) {\n    var req = new HttpRequest();\n    req.addHeader('Accept: text/xml');\n\
+        \    req.addHeader('Authorization: Basic ' + btoa(String(params.username || '') + ':' + String(params.password || '')));\n    var url\
+        \ = base + path;\n    url += (url.indexOf('?') >= 0 ? '&' : '?') + 'media=xml';\n    try {\n        var body = req.get(url);\n       \
+        \ return {status: req.getStatus(), body: body || ''};\n    } catch (e) {\n        return {status: 0, body: '', error: String(e)};\n  \
+        \  }\n}\nfunction get(path, optional) {\n    var r = fetch(path);\n    if (r.status !== 200) {\n        if (!optional) {\n           \
+        \ errors.push({path: path, status: r.status});\n        }\n        return null;\n    }\n    return r.body;\n}\nfunction propsBlocks(xml)\
+        \ {\n    var res = [], re = /<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/g, m;\n    while ((m = re.exec(xml)) !== null) { res.push(m[1]);\
+        \ }\n    return res;\n}\nfunction parseProps(block) {\n    var o = {}, re = /<([A-Za-z][A-Za-z0-9_.-]*)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/\\\
+        1>/g, m;\n    while ((m = re.exec(block)) !== null) {\n        if (/^\\s*</.test(m[2])) { continue; }\n        o[m[1]] = text(m[2]);\n\
+        \    }\n    return o;\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</'\
+        \ + name + '>'));\n    return m ? text(m[1]) : null;\n}\nfunction sampleBlocks(xml) {\n    var res = [], re = /<sample(?:\\s[^>]*)?>([\\\
+        s\\S]*?)<\\/sample>/g, m;\n    while ((m = re.exec(xml)) !== null) { res.push(parseProps(m[1])); }\n    return res;\n}\nfunction unitsFor(field)\
+        \ {\n    if (/Throughput$|Bandwidth$|BytesPerSecond$|Rate$/.test(field)) { return 'Bps'; }\n    if (/bytes/i.test(field)) { return 'B';\
+        \ }\n    if (/Usage$/.test(field)) { return '%'; }\n    return '';\n}\nfunction metricMeta(family, service, section, field) {\n    var\
+        \ meaning = 'Метрика ' + field + ' раздела ' + section + ' сервиса ' + service +\n        ' из REST API 3.1 StoreOnce; отражает состояние/нагрузку\
+        \ соответствующей подсистемы СХД.';\n    var coverage = 'Прямое соответствие пункту перечня обязательных проверок не определено; метрика\
+        \ носит диагностический характер и помогает при анализе проблем.';\n    if (field === 'cpuUsage') {\n        meaning = 'Загрузка CPU узла\
+        \ StoreOnce, % (resourceMonitoring/cpu). Отражает утилизацию процессора серверного узла СХД.';\n        coverage = 'Частично покрывает\
+        \ пункт «производительность контроллеров СХД (утилизация процессорных ресурсов контроллеров)» на уровне узла. Не покрывает CPU RAID-контроллера:\
+        \ REST API 3.1 не выделяет RAID-контроллер отдельно.';\n    } else if (field === 'memoryUsage') {\n        meaning = 'Использование оперативной\
+        \ памяти узла StoreOnce, % (resourceMonitoring/memory). Отражает занятость RAM серверного узла СХД.';\n        coverage = 'Частично покрывает\
+        \ «использование кэш-памяти контроллеров СХД» на уровне узла. Не покрывает отдельно кэш RAID-контроллера: в REST API 3.1 таких полей нет.';\n\
+        \    } else if (field === 'diskUsage') {\n        meaning = 'Утилизация дисковых устройств узла StoreOnce (block devices), % (resourceMonitoring/disk).';\n\
+        \        coverage = 'Частично покрывает «утилизацию дисковых ресурсов/производительность дисковой подсистемы» на уровне узла. Не показывает\
+        \ распределение по пулам, LUN, RAID-группам и отдельным дискам.';\n    } else if (field === 'readBytesPerSecond' || field === 'writeBytesPerSecond')\
+        \ {\n        meaning = 'Средняя скорость чтения/записи с дисковых устройств узла StoreOnce, байт/с (resourceMonitoring/disk).';\n    \
+        \    coverage = 'Покрывает «скорость записи/чтения» и «объём переданных данных за единицу времени» для дисковой подсистемы узла. Не покрывает\
+        \ IOPS и задержку I/O: в REST API 3.1 этих полей нет.';\n    } else if (family === 'network' && section === 'network') {\n        meaning\
+        \ = 'Скорость приёма/передачи внешнего Ethernet-порта узла StoreOnce, байт/с (resourceMonitoring/network).';\n        coverage = 'Покрывает\
+        \ «загрузку каналов передачи данных» и «объём переданных данных за единицу времени» для Ethernet-портов. Не покрывает ошибки/дропы и состояние\
+        \ линка: в resourceMonitoring их нет (см. netstatus/SNMP).';\n    } else if (family === 'network' && section === 'fibreChannel') {\n \
+        \       meaning = 'Скорость приёма/передачи Fibre Channel-порта узла StoreOnce, байт/с (resourceMonitoring/fibreChannel).';\n        coverage\
+        \ = 'Покрывает «загрузку каналов передачи данных» и «объём переданных данных за единицу времени» для FC. Не покрывает ошибки передачи\
+        \ по SAN, мощность SFP и топологию: этих полей в REST API 3.1 нет (нужен шаблон SAN-коммутатора).';\n    } else if (field === 'readThroughput'\
+        \ && service === 'vtl') {\n        meaning = 'Средняя скорость чтения VTL (по всем библиотекам), байт/с за интервал отчёта parametrics/throughput.';\n\
+        \        coverage = 'Покрывает «скорость чтения/объём переданных данных за единицу времени» для VTL. Не покрывает IOPS и задержку I/O:\
+        \ в REST API 3.1 они не предусмотрены.';\n    } else if (field === 'writeThroughput' && service === 'vtl') {\n        meaning = 'Средняя\
+        \ скорость записи VTL (по всем библиотекам), байт/с за интервал отчёта parametrics/throughput.';\n        coverage = 'Покрывает «скорость\
+        \ записи/объём переданных данных за единицу времени» для VTL. Не покрывает IOPS и задержку I/O: в REST API 3.1 они не предусмотрены.';\n\
+        \    } else if (field === 'openCartridgesCount') {\n        meaning = 'Количество картриджей VTL, открытых в драйвах в момент выборки\
+        \ (занятость драйвов).';\n        coverage = 'Частично покрывает «загрузку устройств резервного копирования» (занятость драйвов VTL).\
+        \ Не покрывает число свободных лент и статус драйвов: для них нужны отдельные VTL/CLI-данные.';\n    } else if (field === 'configuredCartridgesCount')\
+        \ {\n        meaning = 'Количество сконфигурированных картриджей VTL.';\n        coverage = 'Частично покрывает учёт картриджей/лент:\
+        \ показывает общее число сконфигурированных, но не число свободных лент — в REST API 3.1 такого поля нет.';\n    } else if (field ===\
+        \ 'userBytes' && service === 'vtl') {\n        meaning = 'Объём пользовательских данных VTL (логический объём до дедупликации), байт.';\n\
+        \        coverage = 'Покрывает «объём данных/утилизацию дисковых ресурсов» на уровне VTL. Не показывает свободное место и thin-provisioning\
+        \ по пулам: они не выделены в API 3.1 (см. cluster/service set freeBytes).';\n    } else if (field === 'diskBytes' && service === 'vtl')\
+        \ {\n        meaning = 'Занятое физическое место VTL после дедупликации, байт.';\n        coverage = 'Покрывает «утилизацию дисковых ресурсов\
+        \ (занято на диске)» на уровне VTL. Не показывает thin-provisioning и разбивку по пулам/дискам.';\n    } else if ((field === 'readThroughput'\
+        \ || field === 'writeThroughput') && service === 'nas') {\n        meaning = 'Средняя скорость чтения/записи NAS (по всем сетевым файловым\
+        \ ресурсам), байт/с за интервал отчёта parametrics/throughput.';\n        coverage = 'Покрывает «скорость записи/чтения» для сетевых файловых\
+        \ ресурсов (NAS). Не покрывает IOPS и задержку I/O: в REST API 3.1 они не предусмотрены.';\n    } else if (field === 'openFDCount') {\n\
+        \        meaning = 'Максимальное число одновременно открытых файловых дескрипторов NAS за интервал.';\n        coverage = 'Диагностическая\
+        \ метрика активности NAS; прямого пункта в перечне обязательных проверок не имеет.';\n    } else if (field === 'dedupeSessionCount') {\n\
+        \        meaning = 'Количество одновременных потоков дедупликации NAS (parametrics/streams).';\n        coverage = 'Частично покрывает\
+        \ «использование регламентов процедур (дедупликация)»: показывает активность потоков; коэффициент дедупликации — в dedupeRatio.';\n  \
+        \  } else if (field === 'userBytes' && service === 'nas') {\n        meaning = 'Объём пользовательских данных NAS (логический объём до\
+        \ дедупликации), байт.';\n        coverage = 'Покрывает «утилизацию выделенного дискового объёма для сетевых файловых ресурсов» (объём).\
+        \ Детализация по каждому share/квоте в шаблоне не ведётся — агрегированный отчёт.';\n    } else if (field === 'diskBytes' && service ===\
+        \ 'nas') {\n        meaning = 'Занятое физическое место NAS после дедупликации, байт.';\n        coverage = 'Покрывает «утилизацию выделенного\
+        \ дискового объёма для сетевых файловых ресурсов» (занято на диске); по отдельным shares не детализировано.';\n    } else if (field ===\
+        \ 'inodeCount') {\n        meaning = 'Количество файлов и каталогов (inode) в NAS.';\n        coverage = 'Диагностическая метрика; прямого\
+        \ пункта в перечне обязательных проверок не имеет.';\n    } else if (field === 'userBytes' && service === 'cat') {\n        meaning =\
+        \ 'Объём пользовательских данных Catalyst (логический объём до дедупликации), байт.';\n        coverage = 'Покрывает «объём данных/утилизацию\
+        \ дисковых ресурсов» для Catalyst. Свободное место в пулах — в cluster/service set freeBytes.';\n    } else if (field === 'diskBytes'\
+        \ && service === 'cat') {\n        meaning = 'Занятое физическое место Catalyst после дедупликации, байт.';\n        coverage = 'Покрывает\
+        \ «утилизацию дисковых ресурсов» для Catalyst; thin-provisioning/разбивка по пулам в API 3.1 не выделены.';\n    } else if (field ===\
+        \ 'objectCount') {\n        meaning = 'Количество объектов в Catalyst-хранилищах.';\n        coverage = 'Диагностическая метрика; прямого\
+        \ пункта в перечне обязательных проверок не имеет.';\n    } else if (/^(dataJob|copyJob)(Rx|Tx)(Bandwidth|Throughput)$/.test(field)) {\n\
+        \        meaning = 'Средняя пропускная способность заданий Catalyst (data/copy jobs, приём/передача), байт/с по отчёту parametrics/throughput.\
+        \ Показывает фактическую (Bandwidth) и кажущуюся (Throughput) скорость с учётом дедупликации.';\n        coverage = 'Покрывает «скорость\
+        \ резервного копирования (включая дублирование/репликацию) и объём скопированной информации за единицу времени» для Catalyst. Не показывает\
+        \ длительность и успешность заданий — для этого нужны отдельные Catalyst jobs endpoints/события.';\n    } else if (field === 'dataJobSessionCount'\
+        \ || field === 'copyJobInSessionCount' || field === 'copyJobOutSessionCount') {\n        meaning = 'Максимальное число одновременных сессий\
+        \ заданий Catalyst (data/copy jobs).';\n        coverage = 'Частично покрывает «загрузку устройств резервного копирования/активность заданий»\
+        \ для Catalyst. Статус/длительность заданий и политики этим отчётом не предоставляются.';\n    } else if (/^rep(Rx|Tx)(Bandwidth|Throughput)$/.test(field))\
+        \ {\n        meaning = 'Средняя пропускная способность (фактическая/кажущаяся) приёма или передачи репликации, байт/с.';\n        coverage\
+        \ = 'Покрывает «состояние операций репликации: скорость и объём переданных данных». Не показывает отставание (out-of-sync) и ошибки конкретных\
+        \ заданий: для этого нужны события/пороги репликации.';\n    } else if (field === 'repInSessionCount' || field === 'repOutSessionCount')\
+        \ {\n        meaning = 'Максимальное число входящих/исходящих сессий репликации.';\n        coverage = 'Частично покрывает «загрузку/активность\
+        \ операций репликации»; статус репликации покрывается repHealthLevel.';\n    } else if (section === 'bandwidth' && service === 'rep')\
+        \ {\n        meaning = 'Текущая средняя используемая пропускная способность службы репликации (transmit/receive, команды+данные или данные),\
+        \ пересчитанная из Кбит/с в бит/с.';\n        coverage = 'Покрывает «загрузку каналов передачи данных» и «объём переданных данных за единицу\
+        \ времени» для репликации. Не показывает ошибки/отставание репликации.';\n    } else if (section === 'housekeeping' && service === 'dedupe')\
+        \ {\n        meaning = 'Показатель housekeeping StoreOnce: очередь/получено/обработано заданий, обработано/освобождено байт (включая secure-очередь).\
+        \ Показывает ход фоновой дедупликации и освобождения места.';\n        coverage = 'Частично/полностью покрывает «использование и состояние\
+        \ регламентов процедур (дедупликация, очистка)» и «результаты выполнения регламентных процедур». Сжатие отдельно в API 3.1 не выделено;\
+        \ здоровье housekeeping — housekeepingHealthLevel.';\n    }\n    return {meaning: meaning, coverage: coverage};\n}\nfunction addMetricKey(key,\
+        \ family, component, service, ssid, section, field, value, units) {\n    if (typeof value === 'undefined' || value === null || isNaN(parseFloat(value)))\
+        \ { return; }\n    var meta = metricMeta(family, service, section, field);\n    out.metrics[key] = {\n        value: parseFloat(value),\n\
+        \        units: units || '',\n        family: family,\n        component: component,\n        service: String(service),\n        ssid:\
+        \ String(ssid),\n        section: String(section),\n        field: String(field),\n        meaning: meta.meaning,\n        coverage: meta.coverage\n\
+        \    };\n}\nfunction addMetric(family, component, service, ssid, section, field, value, units) {\n    var key = [ssid, service, section,\
+        \ field].join('.');\n    addMetricKey(sanitize(key), family, component, service, ssid, section, field, value, units);\n}\nfunction addReport(ssid,\
+        \ service, section, path) {\n    var xml = get(path);\n    if (xml === null) { return; }\n    var ss = sampleBlocks(xml);\n    if (!ss.length)\
+        \ { return; }\n    var s = ss[ss.length - 1];\n    for (var k in s) {\n        if (!s.hasOwnProperty(k) || k === 'timestamp') { continue;\
+        \ }\n        addMetric('storage', 'storage', service, ssid, section, k, s[k], unitsFor(k));\n    }\n}\nfunction addObject(ssid, svcPath,\
+        \ p) {\n    var id = p.id === undefined ? '' : String(p.id);\n    var h = p.healthLevel !== undefined ? p.healthLevel :\n        (p.summaryHealthLevel\
+        \ !== undefined ? p.summaryHealthLevel : null);\n    if (!/^\\d+$/.test(id) || h === null) { return false; }\n    if (svcPath === 'rep')\
+        \ { return false; }\n    var type = svcPath === 'vtl' ? 'VTL_LIBRARY' : (svcPath === 'nas' ? 'NAS_SHARE' : 'CAT_STORE');\n    var key\
+        \ = sanitize(ssid + '-' + type.toLowerCase() + '-' + id);\n    for (var i = 0; i < out.objects.length; i++) {\n        if (out.objects[i].key\
+        \ === key) { return true; }\n    }\n    var objCoverage = 'Покрывает статус/доступность объекта хранения StoreOnce (healthLevel). ' +\n\
+        \        (type === 'VTL_LIBRARY' ?\n            'VTL_LIBRARY частично покрывает «статус подключения ленточной библиотеки»; число свободных\
+        \ лент, статус драйвов, сессии и политики бэкапа не покрываются (нет в этом ответе API).' :\n            (type === 'NAS_SHARE' ?\n   \
+        \             'NAS_SHARE покрывает доступность сетевого файлового ресурса; квоты и производительность по отдельной шаре не детализируются.'\
+        \ :\n                'CAT_STORE покрывает статус/доступность Catalyst-хранилища; статус заданий, политики и алерты бэкапа не покрываются\
+        \ (нет в этом ответе API).'));\n    out.objects.push({\n        key: key,\n        type: type,\n        ssid: String(ssid),\n        id:\
+        \ String(id),\n        name: String(p.name || p.alias || p.description || id),\n        alias: String(p.alias || p.name || id),\n    \
+        \    healthLevel: String(h),\n        repHealthLevel: p.repHealthLevel === undefined ? null : String(p.repHealthLevel),\n        coverage:\
+        \ objCoverage\n    });\n    return true;\n}\nfunction parseService(ssid, svcPath, xml) {\n    var blocks = propsBlocks(xml), root = {},\
+        \ added = 0;\n    for (var i = 0; i < blocks.length; i++) {\n        var p = parseProps(blocks[i]);\n        var id = p.id === undefined\
+        \ ? '' : String(p.id);\n        if (addObject(ssid, svcPath, p)) {\n            added++;\n        } else if (!root.id && id !== '') {\n\
+        \            root = p;\n        }\n    }\n    if (added === 0 && svcPath !== 'rep') {\n        var sectionName = svcPath === 'vtl' ? 'libraries'\
+        \ : (svcPath === 'nas' ? 'shares' : 'stores');\n        var sec = xml.match(new RegExp('<' + sectionName + '(?:\\\\s[^>]*)?>([\\\\s\\\\\
+        S]*?)</' + sectionName + '>'));\n        if (sec) {\n            var objectTags = ['item', svcPath === 'vtl' ? 'library' : (svcPath ===\
+        \ 'nas' ? 'share' : 'store')];\n            for (var t = 0; t < objectTags.length && added === 0; t++) {\n                var re = new\
+        \ RegExp('<' + objectTags[t] + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + objectTags[t] + '>', 'g'), m;\n                while ((m = re.exec(sec[1]))\
+        \ !== null) {\n                    var pb = propsBlocks(m[1]);\n                    if (pb.length) {\n                        for (var\
+        \ k = 0; k < pb.length; k++) {\n                            if (addObject(ssid, svcPath, parseProps(pb[k]))) { added++; }\n          \
+        \              }\n                    } else if (addObject(ssid, svcPath, parseProps(m[1]))) {\n                        added++;\n   \
+        \                 }\n                }\n            }\n            if (added === 0) {\n                var direct = parseProps(sec[1]);\n\
+        \                if (addObject(ssid, svcPath, direct)) { added++; }\n            }\n        }\n    }\n    if (!root.id) {\n        for\
+        \ (var b = 0; b < blocks.length; b++) {\n            var rp = parseProps(blocks[b]);\n            if (rp.id !== undefined && !/^\\d+$/.test(String(rp.id)))\
+        \ { root = rp; break; }\n        }\n    }\n    return root;\n}\n\nvar ssXml = get('cluster/servicesets');\nif (ssXml !== null) {\n   \
+        \ var ssBlocks = [], ssRe = /<serviceset(?:\\s[^>]*)?>([\\s\\S]*?)<\\/serviceset>/g, sm;\n    while ((sm = ssRe.exec(ssXml)) !== null)\
+        \ { ssBlocks.push(sm[1]); }\n    for (var i = 0; i < ssBlocks.length; i++) {\n        var sb = ssBlocks[i];\n        var sp = propsBlocks(sb).length\
+        \ ? parseProps(propsBlocks(sb)[0]) : {};\n        var ssid = sp.ssid === undefined ? '' : String(sp.ssid);\n        if (ssid === '') {\
+        \ continue; }\n        var svcList = [], services = [];\n        var svcWrap = sb.match(/<services(?:\\s[^>]*)?>([\\s\\S]*?)<\\/services>/);\n\
+        \        if (svcWrap) {\n            var itemRe = /<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/g, im;\n            while ((im = itemRe.exec(svcWrap[1]))\
+        \ !== null) {\n                var sid = tag(im[1], 'id');\n                if (sid && /^(VTL|NAS|CAT|REP)$/.test(sid)) {\n          \
+        \          svcList.push(sid.toLowerCase());\n                    services.push(sid);\n                }\n            }\n        }\n  \
+        \      out.services[ssid] = services;\n        for (var j = 0; j < svcList.length; j++) {\n            var svc = svcList[j];\n       \
+        \     var svcXml = get('cluster/servicesets/' + ssid + '/services/' + svc);\n            if (svcXml === null) { continue; }\n        \
+        \    var root = parseService(ssid, svc, svcXml);\n            if (svc === 'rep') {\n                for (var f in root) {\n          \
+        \          if (!root.hasOwnProperty(f)) { continue; }\n                    if (/^(transmit|receive)Bandwidth(Total|Data)$/.test(f)) {\n\
+        \                        var v = parseFloat(root[f]);\n                        if (!isNaN(v)) {\n                            addMetric('storage',\
+        \ 'storage', 'rep', ssid, 'bandwidth', f, v * 1000, 'bps');\n                        }\n                    }\n                }\n   \
+        \         }\n            if (svc === 'vtl') {\n                addReport(ssid, 'vtl', 'throughput', 'cluster/servicesets/' + ssid + '/services/vtl/parametrics/throughput/reports/min?startTime='\
+        \ + start1h + '&endTime=' + nowIso);\n                addReport(ssid, 'vtl', 'storage', 'cluster/servicesets/' + ssid + '/services/vtl/parametrics/storage/reports/hour?startTime='\
+        \ + start24h + '&endTime=' + nowIso);\n            } else if (svc === 'nas') {\n                addReport(ssid, 'nas', 'throughput', 'cluster/servicesets/'\
+        \ + ssid + '/services/nas/parametrics/throughput/reports/min?startTime=' + start1h + '&endTime=' + nowIso);\n                addReport(ssid,\
+        \ 'nas', 'streams', 'cluster/servicesets/' + ssid + '/services/nas/parametrics/streams/reports/min?startTime=' + start1h + '&endTime='\
+        \ + nowIso);\n                addReport(ssid, 'nas', 'storage', 'cluster/servicesets/' + ssid + '/services/nas/parametrics/storage/reports/hour?startTime='\
+        \ + start24h + '&endTime=' + nowIso);\n            } else if (svc === 'cat') {\n                addReport(ssid, 'cat', 'throughput', 'cluster/servicesets/'\
+        \ + ssid + '/services/cat/parametrics/throughput/reports/min?startTime=' + start1h + '&endTime=' + nowIso);\n                addReport(ssid,\
+        \ 'cat', 'storage', 'cluster/servicesets/' + ssid + '/services/cat/parametrics/storage/reports/hour?startTime=' + start24h + '&endTime='\
+        \ + nowIso);\n            } else if (svc === 'rep') {\n                addReport(ssid, 'rep', 'replication_nas', 'cluster/servicesets/'\
+        \ + ssid + '/services/rep/parametrics/nas/throughput/reports/hour?startTime=' + start24h + '&endTime=' + nowIso);\n                addReport(ssid,\
+        \ 'rep', 'replication_vtl', 'cluster/servicesets/' + ssid + '/services/rep/parametrics/vtl/throughput/reports/hour?startTime=' + start24h\
+        \ + '&endTime=' + nowIso);\n            }\n        }\n        addReport(ssid, 'dedupe', 'housekeeping', 'cluster/servicesets/' + ssid\
+        \ + '/services/dedupe/parametrics/housekeeping/reports/hour?startTime=' + start24h + '&endTime=' + nowIso);\n    }\n}\n\nreturn JSON.stringify(out);"
+      parameters:
+      - name: base_url
+        value: '{$STOREONCE.REST.SCHEME}://{$STOREONCE.REST.HOST}:{$STOREONCE.REST.PORT}/storeonceservices'
+      - name: username
+        value: '{$STOREONCE.REST.USERNAME}'
+      - name: password
+        value: '{$STOREONCE.REST.PASSWORD}'
+      description: 'Технический SCRIPT-мастер-элемент: через HttpRequest выполняет GET-запросы к документированным endpoint''ам REST API 3.1 StoreOnce
+        и возвращает нормализованный JSON: объекты сервисов (VTL-библиотеки, NAS-шары, Catalyst-хранилища), parametrics (throughput/storage/streams/replication/housekeeping)
+        и bandwidth службы репликации. Недоступные сервисы/endpoint''ы (404/401/сеть) пропускаются и попадают в errors; LLD возвращают пустой
+        список, поэтому лишние элементы данных не создаются. resourceMonitoring узла исключён: endpoint не выполнялся на 3540.
+
+
+        Что показывает и зачем нужен:
+
+        Диагностика доступности дополнительных API и источник для LLD-метрик/объектов; не является самостоятельной метрикой СХД.
+
+
+        Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+        Сам по себе в перечень не входит; обеспечивает сбор параметрических метрик и объектов сервисов, которые соотносятся с пунктами перечня
+        в описаниях зависимых элементов.
+
+
+        Получение метрики:
+
+        SCRIPT-элемент Zabbix (JavaScript HttpRequest): HTTPS GET /storeonceservices/... с Basic-аутентификацией и Accept: text/xml; интервал
+        {$STOREONCE.REST.OPTIONAL.INTERVAL}.'
+      tags:
+      - tag: target
+        value: storeonce
+      - tag: component
+        value: raw
+    discovery_rules:
+    - uuid: 392d621af4604a3fac81eb35dff82faf
+      name: 'StoreOnce: Service set discovery'
+      type: DEPENDENT
+      key: storeonce.rest.serviceset.lld
+      delay: '0'
+      description: 'Низкоуровневое обнаружение service set''ов по XML ответа /cluster/servicesets. Возвращает макросы {#SSID}, {#SS_NAME}, {#SS_ALIAS}
+        для каждого блока <serviceset>.
+
+
+        Источник: мастер-элемент storeonce.rest.servicesets.get (XML).'
+      master_item:
+        key: storeonce.rest.servicesets.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+          \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST: servicesets\
+          \ block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction serviceSetProps(block)\
+          \ {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: service\
+          \ set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nvar res = [];\nfor (var i = 0; i < blocks.length;\
+          \ i++) {\n    var p = serviceSetProps(blocks[i]);\n    var ssid = tag(p, 'ssid');\n    var name = ssid;\n    var alias = ssid;\n   \
+          \ try { name = tag(p, 'name'); } catch (e) { name = ssid; }\n    try { alias = tag(p, 'alias'); } catch (e) { alias = name; }\n    res.push({\n\
+          \        '{#SSID}': ssid,\n        '{#SS_NAME}': name,\n        '{#SS_ALIAS}': alias\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 82639c16e3bf42c6aa5d483250f83cd2
+        name: 'StoreOnce: Service set: Capacity [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.capacity[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Полная ёмкость service set''а {#SS_NAME} ({#SSID}) в байтах, поле capacityBytes ответа /cluster/servicesets/{ssid}. В эталонном
+          ответе 3540 — 14 671 398 567 936 Б.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Ёмкость конкретного service set''а СХД; база для оценки заполнения и расчёта свободного места.
+
+
+          Значения метрики:
+
+          Целое число байт (B).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «утилизацию дисковых ресурсов СХД: общий объём» на уровне service set''а. Не покрывает thin-provisioning и разбивку по пулам/дискам
+          — в REST API 3.1 нет отдельного ресурса пулов.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <capacityBytes> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'capacityBytes');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+        units: B
+      - uuid: 59c89f4d1d3f489da6e56698b7d16f75
+        name: 'StoreOnce: Service set: Free space [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.free[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Свободное место service set''а {#SS_NAME} ({#SSID}) в байтах, поле freeBytes ответа /cluster/servicesets/{ssid}. В эталонном
+          ответе 3540 — 4 584 385 515 520 Б.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Остаток места для резервных копий в service set''е; снижение требует проверить заполнение и housekeeping.
+
+
+          Значения метрики:
+
+          Целое число байт (B).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «утилизацию дисковых ресурсов СХД: свободный объём» на уровне service set''а. Не покрывает thin-provisioning и свободное место
+          по отдельным пулам — этих данных в REST API 3.1 нет.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <freeBytes> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'freeBytes');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+        units: B
+      - uuid: e8c6e4a24a2b4218a96fbecc0b00463d
+        name: 'StoreOnce: Service set: User data stored [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.user[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Объём пользовательских данных service set''а {#SS_NAME} ({#SSID}) в байтах, поле userBytes ответа /cluster/servicesets/{ssid}.
+          В эталонном ответе 3540 — 57 394 449 378 812 Б.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Логический объём данных в service set''е до дедупликации; помогает оценить рост резервных копий и эффективность дедупликации.
+
+
+          Значения метрики:
+
+          Целое число байт (B).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «занятый/пользовательский объём данных СХД» на уровне service set''а. Не покрывает thin-provisioning и разбивку по пулам —
+          нет в REST API 3.1.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <userBytes> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'userBytes');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+        units: B
+      - uuid: aa82567d235b44e0a893d4117454c3ce
+        name: 'StoreOnce: Service set: Used disk space [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.used[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Занятое физическое место service set''а {#SS_NAME} ({#SSID}) после дедупликации в байтах, поле diskBytes ответа /cluster/servicesets/{ssid}.
+          В эталонном ответе 3540 — 9 172 287 867 326 Б.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Фактически занятое место на дисках service set''а; используется для контроля заполнения и планирования ёмкости.
+
+
+          Значения метрики:
+
+          Целое число байт (B).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «утилизацию дисковых ресурсов СХД: занятый объём (post-deduplication)» на уровне service set''а. Не покрывает thin-provisioning
+          и разбивку по пулам/дискам — нет в API 3.1.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <diskBytes> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'diskBytes');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+        units: B
+      - uuid: 7fc26706352c4b7ea2ae655dd13c00fc
+        name: 'StoreOnce: Service set: Deduplication ratio [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.dedupe.ratio[{#SSID}]
+        delay: '0'
+        value_type: FLOAT
+        description: 'Коэффициент дедупликации service set''а {#SS_NAME} ({#SSID}), поле dedupeRatio ответа /cluster/servicesets/{ssid}. В эталонном
+          ответе 3540 — 6.257.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Эффективность дедупликации в service set''е; резкое снижение — сигнал проверить housekeeping и состав данных.
+
+
+          Значения метрики:
+
+          Положительное число (коэффициент, не %).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «использование и состояние регламентов процедур (дедупликация)» на уровне service set''а в части коэффициента. Сжатие отдельно
+          не выделено; состояние housekeeping — housekeepingHealthLevel и parametrics.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <dedupeRatio> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'dedupeRatio');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+      - uuid: 9598c452337d4987a69f7382a10e2ebe
+        name: 'StoreOnce: Service set: Health level [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.health[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Уровень здоровья service set''а {#SS_NAME} ({#SSID}), поле healthLevel ответа /cluster/servicesets/{ssid}.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Состояние конкретного service set''а СХД: 1 — норма, 3 — предупреждение/деградация, 4 — critical. Помогает локализовать проблему, если
+          общий healthLevel кластера снижен.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «текущее состояние СХД (наличие ошибок/предупреждений)» на уровне service set''а. Не покрывает события/алерты (общего ресурса
+          в API 3.1 нет) и аппаратное состояние дисков/полок (IPMI/CLI).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <healthLevel> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'healthLevel');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: system
+        - tag: x_system
+          value: '{#SSID}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce REST health level
+      - uuid: dbae6597cbe04c9aaf1b36dbbb744355
+        name: 'StoreOnce: Service set: Replication health level [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.rep.health[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Уровень здоровья репликации service set''а {#SS_NAME} ({#SSID}), поле repHealthLevel ответа /cluster/servicesets/{ssid}.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Состояние репликации для данного service set''а: 1 — норма, 3 — предупреждение/задержка, 4 — critical/нарушение. Помогает диагностировать
+          репликацию, если общий repHealthLevel кластера снижен.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «состояние операций по репликации и зеркалированию данных» в части статуса/health для service set''а. Не покрывает отставание
+          (out-of-sync), тип репликации и ошибки отдельных заданий — для этого нужны события/пороги репликации API.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <repHealthLevel> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'repHealthLevel');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: system
+        - tag: x_system
+          value: '{#SSID}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce REST health level
+      - uuid: 87f9e35f0ae9493ca3634692d2a6e262
+        name: 'StoreOnce: Service set: Overall health level [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.overall.health[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Итоговый (худший) уровень здоровья всех сервисов service set''а {#SS_NAME} ({#SSID}), поле overallHealthLevel ответа /cluster/servicesets/{ssid}.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Агрегированное состояние сервисов VTL/NAS/CAT/REP service set''а: если overallHealthLevel = 3/4, администратор понимает, что проблему
+          нужно искать среди сервисов; детализация — по service.health и объектам сервисов.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «текущее состояние СХД (наличие ошибок/предупреждений)» на уровне сервисов service set''а. Не покрывает события/алерты и hardware/диски
+          (нет в API 3.1 / IPMI/CLI).
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <overallHealthLevel> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'overallHealthLevel');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: system
+        - tag: x_system
+          value: '{#SSID}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce REST health level
+      - uuid: 2c5d5634659c4d10aaeffe8ee4e841ed
+        name: 'StoreOnce: Service set: Housekeeping health level [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.ss.housekeeping.health[{#SSID}]
+        delay: '0'
+        value_type: UNSIGNED
+        description: 'Уровень здоровья housekeeping service set''а {#SS_NAME} ({#SSID}), поле housekeepingHealthLevel ответа /cluster/servicesets/{ssid}.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Состояние фоновых процедур дедупликации/очистки (housekeeping). Предупреждение/критично означают, что housekeeping не справляется или
+          приостановлен — растёт занятое место и падает эффективность дедупликации; требуются действия администратора.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «использование и состояние регламентов процедур (дедупликация, сжатие)» в части состояния/health housekeeping. Сжатие отдельно
+          в API 3.1 не выделено; очереди и объёмы обработки — в parametrics housekeeping.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <housekeepingHealthLevel> блока <properties> service set''а {#SSID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') === '{#SSID}') {\n        return tag(p,\
+            \ 'housekeepingHealthLevel');\n    }\n}\nthrow 'StoreOnce REST: service set {#SSID} not found';"
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#SSID}'
+        trends: 1095d
+        valuemap:
+          name: StoreOnce REST health level
+        trigger_prototypes:
+        - uuid: 329b05b3383d4833ab2fdd110b155620
+          expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.ss.housekeeping.health[{#SSID}])={$STOREONCE.REST.HEALTH.CRIT}
+          name: 'StoreOnce [Service set {#SSID}]: Критическое состояние housekeeping'
+          priority: HIGH
+          description: 'Уровень здоровья housekeeping service set''а {#SSID} равен {$STOREONCE.REST.HEALTH.CRIT} (critical): {ITEM.LASTVALUE1}.
+            Триггер переходит в состояние Ок, когда housekeepingHealthLevel перестаёт быть critical.
+
+
+            Значение события:
+
+            REST API сообщает о критическом состоянии housekeeping StoreOnce (дедупликация/очистка не выполняются). Это приводит к росту занятого
+            места, падению дедупликации и деградации производительности. Проверьте housekeepingStatus, задания и журнал событий.'
+          manual_close: 'YES'
+          opdata: 'Уровень housekeeping: {ITEM.LASTVALUE1}'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+        - uuid: 497ac7b791894183a64d329cae27e706
+          expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.ss.housekeeping.health[{#SSID}])={$STOREONCE.REST.HEALTH.WARN}
+          name: 'StoreOnce [Service set {#SSID}]: Предупреждение о состоянии housekeeping'
+          priority: WARNING
+          description: 'Уровень здоровья housekeeping service set''а {#SSID} равен {$STOREONCE.REST.HEALTH.WARN} (warning): {ITEM.LASTVALUE1}.
+            Триггер переходит в состояние Ок, когда housekeepingHealthLevel перестаёт быть warning.
+
+
+            Значение события:
+
+            REST API сообщает о предупреждении housekeeping StoreOnce (housekeeping не простаивал/приостановлен/деградирован). Требуется проверить
+            расписание и задания housekeeping до исчерпания свободного места.'
+          manual_close: 'YES'
+          opdata: 'Уровень housekeeping: {ITEM.LASTVALUE1}'
+          tags:
+          - tag: scope
+            value: error
+          - tag: SOK
+            value: HW
+          dependencies:
+          - name: 'StoreOnce [Service set {#SSID}]: Критическое состояние housekeeping'
+            expression: last(/DEV HP StoreOnce 3540 by HTTP/storeonce.rest.ss.housekeeping.health[{#SSID}])={$STOREONCE.REST.HEALTH.CRIT}
+    - uuid: bfe11a2f62244662a8d0cd859f16c7bb
+      name: 'StoreOnce: Service discovery'
+      type: DEPENDENT
+      key: storeonce.rest.service.lld
+      delay: '0'
+      description: 'Низкоуровневое обнаружение сервисов VTL/NAS/CAT/REP в service set''ах по XML ответа /cluster/servicesets. Возвращает макросы
+        {#SSID}, {#SERVICE_ID}, {#SERVICE_PATH}, {#SERVICE_KEY}. Служебный RMC и прочие неизвестные сервисы не обнаруживаются.
+
+
+        Источник: мастер-элемент storeonce.rest.servicesets.get (XML).'
+      master_item:
+        key: storeonce.rest.servicesets.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+          \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+          \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+          \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+          \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST: servicesets\
+          \ block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction serviceSetProps(block)\
+          \ {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw 'StoreOnce REST: service\
+          \ set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nvar res = [];\nfor (var i = 0; i < blocks.length;\
+          \ i++) {\n    var p = serviceSetProps(blocks[i]);\n    var ssid = tag(p, 'ssid');\n    var sb = blocks[i].match(/<services(?:\\s[^>]*)?>([\\\
+          s\\S]*?)<\\/services>/);\n    if (!sb) { continue; }\n    var items = sb[1].match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/g) || [];\n\
+          \    for (var j = 0; j < items.length; j++) {\n        var id = '';\n        try { id = tag(items[j], 'id'); } catch (e) { continue;\
+          \ }\n        if (!/^(VTL|NAS|CAT|REP)$/.test(id)) { continue; }\n        res.push({\n            '{#SSID}': ssid,\n            '{#SERVICE_ID}':\
+          \ id,\n            '{#SERVICE_PATH}': id.toLowerCase(),\n            '{#SERVICE_KEY}': ssid + '-' + id\n        });\n    }\n}\nreturn\
+          \ JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: d2b9ac788b5e4510a909cdbcfed8fdfd
+        name: 'StoreOnce: Service: Health [{#SSID}:{#SERVICE_ID}]'
+        type: DEPENDENT
+        key: storeonce.rest.service.health[{#SERVICE_KEY}]
+        delay: '0'
+        trends: 1095d
+        value_type: UNSIGNED
+        description: 'Уровень здоровья сервиса {#SERVICE_ID} в service set''е {#SSID} (поле summaryHealthLevel элемента сервиса в ответе /cluster/servicesets).
+          Динамически создаётся только для фактически присутствующих сервисов VTL/NAS/CAT/REP.
+
+
+          Что показывает и зачем нужен администратору/оператору:
+
+          Показывает, какой именно сервис СХД (VTL, NAS, Catalyst или репликация) деградировал или отказал, когда общий health кластера/service
+          set''а снижен. 1 — норма, 3 — предупреждение, 4 — critical.
+
+
+          Значения метрики:
+
+          0 — unknown; 1 — OK; 2 — information; 3 — warning; 4 — critical. Нормой считается 1 (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          Покрывает «текущее состояние СХД (наличие ошибок/предупреждений)» в разрезе сервисов VTL/NAS/CAT/REP. Не покрывает события/алерты (нет
+          общего ресурса в API 3.1), статус заданий и детализацию по объектам — они вынесены в service objects/parametrics.
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: тег <summaryHealthLevel> сервиса {#SERVICE_ID} в XML мастер-элемента storeonce.rest.servicesets.get.'
+        master_item:
+          key: storeonce.rest.servicesets.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var xml = String(value);\nfunction text(v) {\n    return String(v)\n        .replace(/^\\s+|\\s+$/g, '')\n        .replace(/&lt;/g,\
+            \ '<')\n        .replace(/&gt;/g, '>')\n        .replace(/&quot;/g, '\"')\n        .replace(/&apos;/g, \"'\")\n        .replace(/&amp;/g,\
+            \ '&');\n}\nfunction tag(block, name) {\n    var m = block.match(new RegExp('<' + name + '(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</' + name\
+            \ + '>'));\n    if (!m) { throw 'StoreOnce REST: tag <' + name + '> not found'; }\n    return text(m[1]);\n}\nfunction serviceSetBlocks()\
+            \ {\n    var root = xml.match(/<servicesets(?:\\s[^>]*)?>([\\s\\S]*?)<\\/servicesets>/);\n    if (!root) { throw 'StoreOnce REST:\
+            \ servicesets block not found'; }\n    return root[1].match(/<serviceset(?:\\s[^>]*)?>[\\s\\S]*?<\\/serviceset>/g) || [];\n}\nfunction\
+            \ serviceSetProps(block) {\n    var p = block.match(/<properties(?:\\s[^>]*)?>([\\s\\S]*?)<\\/properties>/);\n    if (!p) { throw\
+            \ 'StoreOnce REST: service set properties not found'; }\n    return p[1];\n}\n\nvar blocks = serviceSetBlocks();\nfor (var i = 0;\
+            \ i < blocks.length; i++) {\n    var p = serviceSetProps(blocks[i]);\n    if (tag(p, 'ssid') !== '{#SSID}') { continue; }\n    var\
+            \ sb = blocks[i].match(/<services(?:\\s[^>]*)?>([\\s\\S]*?)<\\/services>/);\n    if (!sb) { return '0'; }\n    var items = sb[1].match(/<item(?:\\\
+            s[^>]*)?>[\\s\\S]*?<\\/item>/g) || [];\n    for (var j = 0; j < items.length; j++) {\n        var id = '';\n        try { id = tag(items[j],\
+            \ 'id'); } catch (e) { continue; }\n        if (id === '{#SERVICE_ID}') {\n            try { return tag(items[j], 'summaryHealthLevel');\
+            \ } catch (e) { return '0'; }\n        }\n    }\n    return '0';\n}\nreturn '0';"
+        valuemap:
+          name: StoreOnce REST health level
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: service
+        - tag: x_service
+          value: '{#SERVICE_KEY}'
+    - uuid: a22b833f2983438aaa8c0b24382915f2
+      name: 'StoreOnce: Service objects discovery'
+      type: DEPENDENT
+      key: storeonce.rest.objects.lld
+      delay: '0'
+      description: Низкоуровневое обнаружение объектов сервисов (VTL-библиотеки, NAS-шары, Catalyst-хранилища) по ответам /services/{vtl,nas,cat}
+        REST API 3.1. Возвращает макросы {#OBJ_KEY}, {#OBJ_TYPE}, {#OBJ_ID}, {#SSID}, {#OBJ_NAME}, {#OBJ_ALIAS}. Если объектов нет или сервис
+        не настроен, список пуст и элементы не создаются.
+      master_item:
+        key: storeonce.rest.optional.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var d = JSON.parse(value);\nvar objs = d.objects || [];\nvar res = [];\nfor (var i = 0; i < objs.length; i++) {\n    var o = objs[i];\n\
+          \    res.push({\n        '{#OBJ_KEY}': String(o.key),\n        '{#OBJ_TYPE}': String(o.type),\n        '{#OBJ_ID}': String(o.id),\n\
+          \        '{#SSID}': String(o.ssid),\n        '{#OBJ_NAME}': String(o.name || ''),\n        '{#OBJ_ALIAS}': String(o.alias || ''),\n\
+          \        '{#OBJ_COVERAGE}': String(o.coverage || '')\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: 8b55b39f76f94299aa5e712ea6cb06e6
+        name: 'StoreOnce: {#OBJ_TYPE}: Health [{#SSID}:{#OBJ_ID}]'
+        type: DEPENDENT
+        key: storeonce.rest.object.health[{#OBJ_KEY}]
+        delay: '0'
+        trends: 1095d
+        value_type: UNSIGNED
+        description: 'Состояние объекта хранения {#OBJ_TYPE} «{#OBJ_NAME}» (алиас {#OBJ_ALIAS}, ID {#OBJ_ID}) в service set''е {#SSID}. Показывает,
+          здоров ли объект (библиотека VTL, сетевая шара NAS или Catalyst-хранилище) и не требует ли он внимания администратора СХД.
+
+
+          Значения метрики:
+
+          0 — unknown (нет данных); 1 — OK (норма); 2 — information; 3 — warning (предупреждение); 4 — critical (критично). Нормой считается 1
+          (OK).
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          {#OBJ_COVERAGE}
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: объект {#OBJ_KEY} из JSON SCRIPT-мастера storeonce.rest.optional.get (REST API 3.1, GET /cluster/servicesets/{#SSID}/services/{vtl|nas|cat}).'
+        master_item:
+          key: storeonce.rest.optional.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var d = JSON.parse(value);\nvar objs = d.objects || [];\nfor (var i = 0; i < objs.length; i++) {\n    if (String(objs[i].key) ===\
+            \ '{#OBJ_KEY}') {\n        var h = objs[i].healthLevel;\n        if (h === null || typeof h === 'undefined' || h === '') { return\
+            \ '0'; }\n        return String(h);\n    }\n}\nthrow 'StoreOnce REST: object not found';"
+        valuemap:
+          name: StoreOnce REST health level
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#OBJ_KEY}'
+    - uuid: 4f8eef363aa449c3adc85cb26d4d1460
+      name: 'StoreOnce: Storage metrics discovery'
+      type: DEPENDENT
+      key: storeonce.rest.storage.metrics.lld
+      delay: '0'
+      description: Обнаружение метрик сервисов хранения (VTL/NAS/CAT parametrics, replication throughput, housekeeping, bandwidth репликации)
+        из JSON мастер-элемента storeonce.rest.optional.get. При отсутствии сервиса/отчёта метрики не создаются.
+      master_item:
+        key: storeonce.rest.optional.get
+      preprocessing:
+      - type: JAVASCRIPT
+        parameters:
+        - "var d = JSON.parse(value);\nvar m = d.metrics || {};\nvar res = [];\nfor (var k in m) {\n    if (!m.hasOwnProperty(k)) { continue;\
+          \ }\n    var x = m[k];\n    if (x.family !== 'storage') { continue; }\n    res.push({\n        '{#METRIC_KEY}': String(k),\n       \
+          \ '{#SSID}': String(x.ssid || ''),\n        '{#SERVICE}': String(x.service || ''),\n        '{#SECTION}': String(x.section || ''),\n\
+          \        '{#FIELD}': String(x.field || ''),\n        '{#UNITS}': String(x.units || ''),\n        '{#MEANING}': String(x.meaning || ''),\n\
+          \        '{#COVERAGE}': String(x.coverage || '')\n    });\n}\nreturn JSON.stringify(res);"
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1d
+      item_prototypes:
+      - uuid: f1fa0db1c3df4b2fae497ab4a27c6468
+        name: 'StoreOnce: {#SERVICE}: {#SECTION}: {#FIELD} [{#SSID}]'
+        type: DEPENDENT
+        key: storeonce.rest.storage.metric[{#METRIC_KEY}]
+        delay: '0'
+        units: '{#UNITS}'
+        trends: 1095d
+        value_type: FLOAT
+        description: '{#MEANING}
+
+
+          Значения метрики:
+
+          Число в единицах {#UNITS} (если единицы не указаны — счётчик/безразмерное значение); для throughput/bandwidth/rate — байты в секунду
+          (Bps), для *Bytes — байты (B), для *Usage — проценты (%). Интерпретация и норма зависят от поля {#FIELD}: для скоростей — рост/падение
+          относительно обычного профиля нагрузки, для объёмов — тренд заполнения, для счётчиков — рост очереди/ошибок.
+
+
+          Соответствие обязательным проверкам (Перечень обязательных проверок.docx):
+
+          {#COVERAGE}
+
+
+          Получение метрики:
+
+          Зависимый элемент данных: метрика {#METRIC_KEY} (сервис {#SERVICE}, раздел {#SECTION}, поле {#FIELD}) из JSON SCRIPT-мастера storeonce.rest.optional.get
+          (REST API 3.1 StoreOnce, parametrics/resourceMonitoring).'
+        master_item:
+          key: storeonce.rest.optional.get
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - 'var d = JSON.parse(value);
+
+            var x = (d.metrics || {})[''{#METRIC_KEY}''];
+
+            if (!x || typeof x.value === ''undefined'') { throw ''StoreOnce REST: metric not found''; }
+
+            return String(x.value);'
+        tags:
+        - tag: target
+          value: storeonce
+        - tag: component
+          value: storage
+        - tag: x_storage
+          value: '{#METRIC_KEY}'
+    tags:
+    - tag: class
+      value: dev
+    - tag: template
+      value: DEV HP StoreOnce 3540 by HTTP
+    - tag: version
+      value: '20261216'
+    macros:
+    - macro: '{$STOREONCE.REST.FREE.PCT.CRIT}'
+      value: '10'
+      description: Критический порог свободного места кластера, %. (число, %, напр. 10)
+    - macro: '{$STOREONCE.REST.FREE.PCT.WARN}'
+      value: '20'
+      description: Порог предупреждения по свободному месту кластера, %. (число, %, напр. 20)
+    - macro: '{$STOREONCE.REST.HEALTH.CRIT}'
+      value: '4'
+      description: Значение healthLevel, соответствующее Critical. (число, 4)
+    - macro: '{$STOREONCE.REST.HEALTH.WARN}'
+      value: '3'
+      description: Значение healthLevel, соответствующее Warning. (число, 3)
+    - macro: '{$STOREONCE.REST.HOST}'
+      description: IP-адрес или DNS-имя management-интерфейса StoreOnce 3540. (строка, IP или FQDN)
+    - macro: '{$STOREONCE.REST.INTERVAL}'
+      value: 5m
+      description: Интервал опроса кластера и service set'ов через REST API. (время, напр. 5m, максимум 1h)
+    - macro: '{$STOREONCE.REST.INVENTORY.INTERVAL}'
+      value: 1h
+      description: Интервал опроса версии REST API. (время, напр. 1h, максимум 1h)
+    - macro: '{$STOREONCE.REST.NODATA.TIME}'
+      value: 15m
+      description: Период отсутствия данных о health кластера, после которого формируется событие недоступности. (время, напр. 15m)
+    - macro: '{$STOREONCE.REST.OPTIONAL.INTERVAL}'
+      value: 15m
+      description: Интервал опроса SCRIPT-мастера дополнительных сервисов, parametrics и resourceMonitoring. (время, напр. 15m, максимум 1h)
+    - macro: '{$STOREONCE.REST.OPTIONAL.TIMEOUT}'
+      value: 60s
+      description: Таймаут SCRIPT-мастера дополнительных endpoint'ов REST API (несколько последовательных HTTPS-запросов). (время, напр. 60s)
+    - macro: '{$STOREONCE.REST.PASSWORD}'
+      type: SECRET_TEXT
+      description: Пароль пользователя StoreOnce для REST API. (секретная строка)
+    - macro: '{$STOREONCE.REST.PORT}'
+      value: '443'
+      description: Порт REST API StoreOnce (HTTPS). (число, 443)
+    - macro: '{$STOREONCE.REST.SCHEME}'
+      value: https
+      description: Схема подключения к REST API StoreOnce (HTTPS). (строка, https)
+    - macro: '{$STOREONCE.REST.TIMEOUT}'
+      value: 15s
+      description: Таймаут HTTP-запросов к REST API. (время, напр. 15s)
+    - macro: '{$STOREONCE.REST.USERNAME}'
+      description: Имя пользователя StoreOnce для REST API (для GET достаточна роль user). (строка, имя пользователя)
+    dashboards:
+    - uuid: dcc53963d97e4e92a5e1efe4aa532d31
+      name: StoreOnce 3540 HTTP
+      pages:
+      - widgets:
+        - type: problems
+          name: Проблемы
+          width: '24'
+          height: '6'
+          fields:
+          - type: INTEGER
+            name: show_lines
+            value: '10'
+          - type: INTEGER
+            name: show_tags
+            value: '3'
+        - type: problemsbysv
+          name: Проблемы по важности
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: reference
+            value: STOREONCE3540_HTTP_SV
+          - type: INTEGER
+            name: show_type
+            value: '1'
+        - type: item
+          name: Ёмкость и дедупликация
+          x: '12'
+          y: '6'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Ёмкость, свободное место, занято и коэффициент дедупликации
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.capacity
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.free
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.free.percent
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.dedupe.ratio
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+        - type: item
+          name: Состояние и версия
+          x: '0'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Здоровье кластера/репликации, uptime и версия ПО
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.healthLevel
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.repHealthLevel
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.uptime
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.software.version
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+        - type: item
+          name: Идентификация
+          x: '12'
+          y: '10'
+          width: '12'
+          height: '4'
+          fields:
+          - type: STRING
+            name: description
+            value: Имя appliance, адрес управления, серийный номер и модель
+          - type: ITEM
+            name: itemid.0
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.appliance.name
+          - type: ITEM
+            name: itemid.1
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.network.name
+          - type: ITEM
+            name: itemid.2
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.serial
+          - type: ITEM
+            name: itemid.3
+            value:
+              host: DEV HP StoreOnce 3540 by HTTP
+              key: storeonce.rest.cluster.product.class
+          - type: INTEGER
+            name: show.0
+            value: '1'
+          - type: INTEGER
+            name: show.1
+            value: '1'
+          - type: INTEGER
+            name: show.2
+            value: '1'
+          - type: INTEGER
+            name: show.3
+            value: '1'
+    valuemaps:
+    - uuid: 6fa2ca5208104475a9400b31564f1c37
+      name: StoreOnce REST health level
+      mappings:
+      - value: '-1'
+        newvalue: not available
+      - value: '0'
+        newvalue: unknown
+      - value: '1'
+        newvalue: ok
+      - value: '2'
+        newvalue: information
+      - value: '3'
+        newvalue: warning
+      - value: '4'
+        newvalue: critical
