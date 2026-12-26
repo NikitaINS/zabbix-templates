@@ -1,6 +1,6 @@
-[Русский](README.ru.md) · [Download v0.1.0](https://github.com/NikitaINS/zabbix-templates/releases/tag/v0.1.0) · [MIT](LICENSE)
+[Русский](README.ru.md) · [Download v0.2.0](https://github.com/NikitaINS/zabbix-templates/releases/tag/v0.2.0) · [MIT](LICENSE)
 
-# Zabbix templates
+# Zabbix Templates
 
 Monitor HPE StoreOnce and Oracle 11g with Zabbix 7.0.
 
@@ -23,3 +23,31 @@ Back up the existing export. Pick a single template file, review UUID and group 
 ## Validation
 
 Run `python Oracle/11g/validate.py` offline. It checks SQL names, binds, column references and thresholds. This release has not been verified end to end on the target infrastructure. Detailed per-model notes are in Russian.
+
+## Export inventory
+
+Masters counts distinct master keys referenced per export.
+
+| File | Items | LLD | Item prototypes | Triggers | Trigger prototypes | Masters | Missing masters |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| HP/StoreOnce/2620/storeonce-2620-ssh.yaml | 41 | 8 | 17 | 7 | 5 | 2 | 0 |
+| HP/StoreOnce/2620/storeonce-2620-ssh-cli.yaml | 20 | 3 | 20 | 7 | 12 | 8 | 0 |
+| HP/StoreOnce/3540/storeonce-3540-http.yaml | 19 | 4 | 12 | 7 | 2 | 4 | 0 |
+| HP/StoreOnce/3540/storeonce-3540-ipmi.yaml | 6 | 3 | 5 | 4 | 3 | 1 | 0 |
+| HP/StoreOnce/Common/storeonce-semi-mib.yaml | 3 | 2 | 17 | 2 | 4 | 0 | 0 |
+| HP/StoreOnce/4420/storeonce-4420-http.yaml | 14 | 4 | 16 | 6 | 17 | 4 | 0 |
+| HP/StoreOnce/4420/storeonce-4420-ssh.yaml | 54 | 9 | 18 | 14 | 6 | 14 | 0 |
+| HP/StoreOnce/2620/storeonce-2620-http.json | 13 | 4 | 16 | 6 | 17 | 4 | 0 |
+| Oracle/11g/oracle-11g.json | 72 | 4 | 22 | 19 | 15 | 11 | 0 |
+
+<a id="walkthrough"></a>
+
+## Trace an Oracle process count
+
+1. Inspect the [query](Oracle/11g/custom-sql/oracle11c_processes.sql). It counts V$PROCESS rows and returns proc_num.
+2. In the dependent item's preprocessing test, enter a synthetic master response of `[{"proc_num":42}]`. The path `$[0]['proc_num']` should return **42**.
+3. For an empty array, inspect the master response and view permissions. For uppercase PROC_NUM, check the quoted SQL alias. An empty result is not a zero count.
+
+Install PyYAML with `python -m pip install PyYAML` and run `python tests/templates.py` from the repository root to check all exports.
+
+[Portfolio](https://nikitains.github.io/#opensource) · [GitHub Actions](https://github.com/NikitaINS/zabbix-templates/actions)

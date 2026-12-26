@@ -1,4 +1,4 @@
-[English](README.md) · [Скачать v0.1.0](https://github.com/NikitaINS/zabbix-templates/releases/tag/v0.1.0)
+[English](README.md) · [Скачать v0.2.0](https://github.com/NikitaINS/zabbix-templates/releases/tag/v0.2.0)
 
 # Шаблоны мониторинга для Zabbix 7.0
 
@@ -30,3 +30,15 @@ Common — общий SNMP-шаблон на SEMI-MIB. Его ключи и OID 
 | HP/StoreOnce/4420/storeonce-4420-ssh.yaml | 54 | 9 | 18 | 14 | 6 | 14 | 0 |
 | HP/StoreOnce/2620/storeonce-2620-http.json | 13 | 4 | 16 | 6 | 17 | 4 | 0 |
 | Oracle/11g/oracle-11g.json | 72 | 4 | 22 | 19 | 15 | 11 | 0 |
+
+<a id="walkthrough"></a>
+
+## Как проверить число процессов Oracle
+
+1. Откройте [запрос](Oracle/11g/custom-sql/oracle11c_processes.sql). Он считает строки V$PROCESS и возвращает поле proc_num.
+2. В тесте предобработки зависимого элемента укажите синтетический ответ мастера `[{"proc_num":42}]`. Выражение `$[0]['proc_num']` должно вернуть **42**.
+3. При пустом массиве проверьте ответ мастера и доступ к представлению. Если поле называется PROC_NUM, проверьте кавычки в псевдониме SQL. Пустой ответ нельзя считать нулём.
+
+Для локальной проверки выполните `python -m pip install PyYAML`, `python tests/templates.py` и `python Oracle/11g/validate.py` из корня репозитория.
+
+[Portfolio](https://nikitains.github.io/#opensource) · [GitHub Actions](https://github.com/NikitaINS/zabbix-templates/actions)
